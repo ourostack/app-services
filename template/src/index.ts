@@ -17,6 +17,8 @@ export interface Env {
   /** The key that ends Sign in with Apple when an account is deleted. The second is a secret. */
   APPLE_KEY_ID?: string;
   APPLE_KEY_P8?: string;
+  /** The web client ID an Android app signs in to Google with. */
+  GOOGLE_CLIENT_ID?: string;
   /** Texting, through Twilio Verify. The first two are secrets. */
   TWILIO_KEY_SID?: string;
   TWILIO_KEY_SECRET?: string;
@@ -44,6 +46,7 @@ function signIn({ env, exec }: Ctx): SignIn {
     email: env.EMAIL && env.EMAIL_FROM && env.LINK_HOST ? { linkHost: env.LINK_HOST, send: (to, mail) => env.EMAIL!.send({ from: { email: env.EMAIL_FROM!, name: APP }, to, ...mail }) } : null,
     text: keySid && keySecret && serviceSid ? { keySid, keySecret, serviceSid } : null,
     apple: clientId ? { clientIds: [clientId], key: env.APPLE_KEY_ID && env.APPLE_KEY_P8 ? { teamId, clientId, keyId: env.APPLE_KEY_ID, privateKey: env.APPLE_KEY_P8 } : null } : undefined,
+    google: env.GOOGLE_CLIENT_ID ? { clientIds: [env.GOOGLE_CLIENT_ID] } : null,
   };
 }
 

@@ -48,6 +48,27 @@ describe("signing up", () => {
     expect(await people()).toBe(0);
   });
 
+  it("makes an account from a Google sign-in, and opens it again by Google or email", async () => {
+    const url64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const json64 = (value: object) => url64(new TextEncoder().encode(JSON.stringify(value)));
+    const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
+    const google = (await crypto.subtle.generateKey(rsa, true, ["sign", "verify"])) as CryptoKeyPair;
+    const jwk = (await crypto.subtle.exportKey("jwk", google.publicKey)) as JsonWebKey;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ keys: [{ ...jwk, kid: "g1" }] }));
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { iss: "https://accounts.google.com", aud: "web.example", sub: "110", iat: now, exp: now + 3600, nonce: await sha256Hex("raw"), email: "sam@gmail.com", email_verified: true };
+    const unsigned = `${json64({ alg: "RS256", kid: "g1" })}.${json64(claims)}`;
+    const idToken = `${unsigned}.${url64(new Uint8Array(await crypto.subtle.sign(rsa.name, google.privateKey, new TextEncoder().encode(unsigned))))}`;
+    const withGoogle = () => call("/v1/signin", { env: { ...env, GOOGLE_CLIENT_ID: "web.example" }, body: { google: { idToken, nonce: "raw" } } });
+
+    const made = await call("/v1/accounts", { body: { name: "Sam", proof: (await withGoogle()).body.proof } });
+    expect(made.status).toBe(201);
+    const again = await withGoogle();
+    vi.restoreAllMocks();
+    for (const { token } of [again.body, await signIn("sam@gmail.com")]) expect((await call("/v1/me", { method: "GET", token })).body.name).toBe("Sam");
+    expect(await people()).toBe(1);
+  });
+
   it("makes no account without a proof", async () => {
     for (const proof of ["", "made-up", 7]) expect((await call("/v1/accounts", { body: { name: "Sam", proof } })).status).toBe(401);
     const { proof } = await signIn("sam@example.com");

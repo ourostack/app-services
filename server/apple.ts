@@ -3,13 +3,11 @@
  * nothing; sign-in.ts keeps the proofs, and contact.ts has phone numbers and emails.
  */
 
-import { ApiError, base64url, sha256Hex } from "./http.ts";
+import { base64url } from "./http.ts";
+import { isYes, verifiedEmail, verifyIdentityToken, type IdentityToken, type TokenIssuer, type TokenOptions } from "./identity-token.ts";
 
 const APPLE = "https://appleid.apple.com";
 const encoder = new TextEncoder();
-
-/** A sign-in that can't go on. The code says why; the words are for the person. */
-const refuse = (code: string, status = 401) => new ApiError(status, code, "Apple's sign-in didn't check out. Try again.");
 
 export interface AppleIdentity {
   /** Apple's stable ID for this person in your developer team's apps: match accounts by it, never by email. */
@@ -19,80 +17,13 @@ export interface AppleIdentity {
   isPrivateEmail: boolean;
 }
 
-interface Jwk extends JsonWebKey {
-  kid?: string;
-}
+const APPLE_TOKENS: TokenIssuer = { name: "Apple", code: "apple", keys: `${APPLE}/auth/keys`, issuers: [APPLE] };
 
-function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
-}
-
-function readJson(part: string): Record<string, unknown> {
-  try {
-    const value: unknown = JSON.parse(new TextDecoder().decode(fromBase64Url(part)));
-    if (value && typeof value === "object") return value as Record<string, unknown>;
-  } catch {
-    // Falls through: it isn't a token Apple made.
-  }
-  throw refuse("invalid_identity_token", 400);
-}
-
-/**
- * Checks the token AccountKit sends: Apple's signature, the issuer, your app's client IDs (the bundle ID), the expiry
- * and the nonce. Ignore any email or name the app sends beside it, except as a suggested display name.
- */
-export async function verifyAppleIdentity(
-  input: { identityToken: string; rawNonce: string },
-  options: { clientIds: readonly string[]; fetcher?: typeof fetch; now?: Date },
-): Promise<AppleIdentity> {
-  const [head = "", body = "", signature = "", ...extra] = input.identityToken.split(".");
-  if (extra.length) throw refuse("invalid_identity_token", 400);
-  if (!input.rawNonce.trim()) throw refuse("invalid_nonce", 400);
-  const header = readJson(head);
-  const claims = readJson(body);
-  if (header.alg !== "RS256" || typeof header.kid !== "string") {
-    throw refuse("invalid_identity_token");
-  }
-
-  // Apple's key server has refused requests with no User-Agent, and workerd sends none of its own.
-  const headers = { accept: "application/json", "user-agent": "app-services" };
-  const answer = await (options.fetcher ?? fetch)(`${APPLE}/auth/keys`, { headers }).catch(() => null);
-  if (!answer?.ok) throw new ApiError(502, "apple_unavailable", "Apple isn't answering. Try again in a minute.");
-  const { keys = [] } = (await answer.json()) as { keys?: Jwk[] };
-  const jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA");
-  if (!jwk) throw refuse("invalid_identity_token");
-
-  const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
-  const key = await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true }, algorithm, false, ["verify"]);
-  let signed = false;
-  try {
-    signed = await crypto.subtle.verify(algorithm.name, key, fromBase64Url(signature), encoder.encode(`${head}.${body}`));
-  } catch {
-    // A signature that isn't base64 is a bad signature.
-  }
-  if (!signed) throw refuse("invalid_identity_token");
-
-  const now = (options.now ?? new Date()).getTime() / 1000;
-  if (claims.iss !== APPLE) throw refuse("invalid_issuer");
-  const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!audiences.some((aud) => options.clientIds.includes(aud as string))) {
-    throw refuse("invalid_audience");
-  }
-  if (typeof claims.exp !== "number" || claims.exp <= now) {
-    throw refuse("expired_identity_token");
-  }
-  if (typeof claims.iat === "number" && claims.iat > now + 300) {
-    throw refuse("invalid_identity_token");
-  }
-  if (claims.nonce !== (await sha256Hex(input.rawNonce))) {
-    throw refuse("invalid_nonce");
-  }
-  if (typeof claims.sub !== "string" || !claims.sub) {
-    throw refuse("invalid_identity_token");
-  }
-  const yes = (value: unknown) => value === true || value === "true";
-  const email = typeof claims.email === "string" && yes(claims.email_verified) ? claims.email.trim() : "";
-  return { sub: claims.sub, email: email || null, isPrivateEmail: yes(claims.is_private_email) || /@privaterelay\.appleid\.com$/i.test(email) };
+/** Checks the token AccountKit sends. Ignore any email or name the app sends beside it, except as a suggested display name. */
+export async function verifyAppleIdentity(input: IdentityToken, options: TokenOptions): Promise<AppleIdentity> {
+  const claims = await verifyIdentityToken(APPLE_TOKENS, input, options);
+  const email = verifiedEmail(claims);
+  return { sub: claims.sub, email, isPrivateEmail: isYes(claims.is_private_email) || /@privaterelay\.appleid\.com$/i.test(email ?? "") };
 }
 
 export interface AppleSignInKey {

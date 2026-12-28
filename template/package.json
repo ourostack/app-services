@@ -9,7 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "app-services": "https://github.com/ourostack/app-services/releases/download/v0.1.0/app-services-0.1.0.tgz"
+    "app-services": "https://github.com/ourostack/app-services/releases/download/v0.2.0/app-services-0.2.0.tgz"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.0",

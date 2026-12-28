@@ -28,3 +28,4 @@ name = "EMAIL"
 EMAIL_FROM = "hello@example.com"
 LINK_HOST = "api.example.com" # this Worker's own domain
 APP_ATTEST_ID = "TEAM123456.com.example.app"
+# GOOGLE_CLIENT_ID = "" # the web client ID an Android app signs in to Google with

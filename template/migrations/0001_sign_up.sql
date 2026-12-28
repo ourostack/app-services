@@ -14,9 +14,9 @@ CREATE INDEX sessions_account ON sessions(account_id);
 
 -- The rest is what app-services reads and writes.
 
--- How someone proves an account is theirs: Apple's stable ID, or an address or number a code went to.
+-- How someone proves an account is theirs: Apple's or Google's stable ID, or an address or number a code went to.
 CREATE TABLE identities (
-  kind          TEXT NOT NULL CHECK (kind IN ('apple', 'email', 'phone')),
+  kind          TEXT NOT NULL CHECK (kind IN ('apple', 'google', 'email', 'phone')),
   subject       TEXT NOT NULL,
   account_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   refresh_token TEXT,                      -- Apple's, kept only to revoke it when the account is deleted
@@ -30,7 +30,7 @@ CREATE TABLE proofs (
   token_hash    TEXT PRIMARY KEY,
   kind          TEXT NOT NULL,
   subject       TEXT NOT NULL,
-  email         TEXT,                      -- an address Apple verified, so email finds the same account
+  email         TEXT,                      -- an address Apple or Google verified, so email finds the same account
   refresh_token TEXT,
   challenge     TEXT,                      -- SHA-256 of a secret on the phone that asked
   expires_at    TEXT NOT NULL,
