@@ -1,0 +1,85 @@
+# app-services
+
+Sign-up that proves who somebody is, limits, App Attest and crash reports, for our apps and their Cloudflare Workers.
+
+An app that uses it makes no account until Apple, an emailed code or a texted code has proved who's asking. Nobody signing up sees a captcha or an extra screen. It does what [our sign-up standard](https://github.com/ourostack/.github/blob/main/agents/sign-up-protections.md) asks for.
+
+## Start a new app
+
+```sh
+npx giget gh:ourostack/app-services/template my-app && cd my-app
+npm install
+cp .dev.vars.example .dev.vars
+npm test
+npm run dev
+```
+
+[`template/`](template) is a Cloudflare Worker with a D1 database. Before you change a line:
+
+| Ask it for | It answers |
+| --- | --- |
+| An account with no proof | `403`, "Update Example to make an account. You sign in first now." |
+| An account with a made-up or used proof | `401` |
+| More than 20 accounts or 20 codes an hour from one network | `429` |
+| More than 300 texts or 20,000 emails in a day, from everybody | `503`, and nothing is sent |
+
+Emailed codes stop sooner, at 10 a day for one address and 500 for everybody, so nobody can guess one. After that an email carries only its link, so nobody can use up your codes to keep you out.
+
+Its `.github/sign-up.json` names the test for each, and its `sign-up` workflow checks that file. Change `APP` in `src/index.ts`, and the names and IDs in `wrangler.toml`. [This repository's CI](.github/workflows/ci.yml) starts an app from it on every change and asks it for an account with no proof.
+
+To put it live:
+
+1. `npx wrangler d1 create example`, and put the ID it prints in `wrangler.toml`.
+2. `npx wrangler secret put SIGN_IN_SECRET`, with any long random text. It keys the hashes of the codes.
+3. For email, turn on Cloudflare Email Sending for your domain, set `EMAIL_FROM`, and set `LINK_HOST` to the domain this Worker answers on. Give the app the Associated Domain `applinks:` and that domain, so emailed links open it. `AccountKit` reads the link.
+4. For Sign in with Apple and App Attest, set `APP_ATTEST_ID` to your team and bundle ID. `APPLE_KEY_ID` and the secret `APPLE_KEY_P8` let deleting an account end its Sign in with Apple.
+5. For texts, set `TWILIO_KEY_SID`, `TWILIO_KEY_SECRET` and `TWILIO_VERIFY_SERVICE`. Phone numbers are off without them.
+6. `npm run deploy`.
+
+## Add it to a Worker you have
+
+```sh
+npm install https://github.com/ourostack/app-services/releases/download/v0.1.0/app-services-0.1.0.tgz
+```
+
+Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
+
+Fill in a `SignIn` once, with your database and the ways people sign in, as [the template](template/src/index.ts) does. Then there are three routes:
+
+```ts
+// 1. Send a code.
+await sendSignIn(app, request, body.to, body.challenge);     // by email or text, inside the limits
+
+// 2. Sign in with Apple's token, the code or the link.
+const proof = await prove(app, request, body);
+const id = await accountFor(db, proof);                      // whoever has an account goes straight in
+if (!id) return json({ proof: await keepProof(db, proof) }); // somebody new picks a name next
+
+// 3. Make the account.
+const proof = await signUpProof(app, request, body.proof);   // 403 without one, before anything is written
+await db.batch([insertAccount, ...identityRows(db, proof, id)]);
+```
+
+If that batch fails and `alreadyHasAccount(error)` is true, tell them to sign in again. `identityRows` takes only a proof, so an account made without one has no way in. Run `clearExpired` every hour. Change a limit with `limits` in the `SignIn`.
+
+`challenge` is the SHA-256 of a secret the phone keeps, and `verifier` is that secret, so a code works only on the phone that asked for it.
+
+## App Attest
+
+Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`, and add routes for `postChallenge` and `postKey`. The phone calls `/v1/app/challenge` and `/v1/app/keys` unless you give `AppProof` other `paths`. Keys and challenges go in the template's tables, or wherever a `KeyStore` of yours puts them. It counts `proof_account_ok`, `proof_account_missing` and so on in `event_counts`, and refuses nobody: refuse only once your counts show real people pass. A phone that can't run App Attest, or Apple being down, never stops anyone.
+
+`testPhone` from `app-services/testing` signs requests in your tests the way a real phone does.
+
+## The iPhone half
+
+```swift
+.package(url: "https://github.com/ourostack/app-services", from: "0.1.0")
+```
+
+| Library | What it does |
+| --- | --- |
+| `AccountKit` | Sign in with Apple's nonce, one field for a phone number or an email, emailed links, and the Keychain |
+| `AppProofKit` | App Attest. `AppProof.proof(method:path:body:)` gives the `X-App-Proof` header, and never holds a request up for more than 1.5 seconds |
+| `DiagnosticsKit` | Crash and hang reports from MetricKit |
+
+It needs iOS 18 or macOS 15.

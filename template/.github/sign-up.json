@@ -1,0 +1,8 @@
+{
+  "proof": { "test": "test/sign-up.test.ts", "named": "makes no account without a proof" },
+  "limits": { "test": "test/sign-up.test.ts", "named": "limits accounts and codes from one network" },
+  "daily-limit": { "test": "test/sign-up.test.ts", "named": "stops texts and emails at their daily limits" },
+  "old-builds": { "test": "test/sign-up.test.ts", "named": "tells a build with no proof to update" },
+  "real-app": { "test": "test/app-attest.test.ts", "named": "knows our app from a copy" },
+  "nobody-locked-out": { "test": "test/sign-up.test.ts", "named": "lets a phone without App Attest in, and counts it" }
+}

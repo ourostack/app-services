@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run. Every other run gets a group of its own, so none is cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server:
+    name: Server and scratch app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build && npm pack
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/.github
+          ref: main
+          path: .guard-tools
+          sparse-checkout: tools
+          persist-credentials: false
+      - run: npm run scratch-app -- app-services-*.tgz .guard-tools/tools/sign-up/check.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  swift:
+    name: Swift
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+
+  release:
+    name: Release
+    if: github.event_name == 'push'
+    needs: [server, swift]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Release this version, unless it's out already
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if gh release view "$version" >/dev/null 2>&1; then exit 0; fi
+          npm ci --no-audit --no-fund
+          npm run build
+          npm pack
+          gh release create "$version" app-services-*.tgz --target "$GITHUB_SHA" --generate-notes

@@ -1,0 +1,1 @@
+{ "no-accounts": "template/ makes them, for the app somebody starts from it, and has its own .github/sign-up.json. CI checks that one on a copy." }

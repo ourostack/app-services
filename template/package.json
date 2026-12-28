@@ -1,0 +1,21 @@
+{
+  "name": "example-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "app-services": "https://github.com/ourostack/app-services/releases/download/v0.1.0/app-services-0.1.0.tgz"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "vitest": "~4.1.0",
+    "wrangler": "^4.176.0"
+  }
+}
