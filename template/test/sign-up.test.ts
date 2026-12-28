@@ -6,7 +6,7 @@ import worker, { type Env } from "../src/index";
 
 const { TEST_MIGRATIONS, ...rest } = bindings as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
 const mail: string[] = [];
-const env: Env = { ...rest, SIGN_IN_SECRET: "a test secret", EMAIL_FROM: "hello@example.com", EMAIL: { send: async ({ text }: { text: string }) => void mail.push(text) } as unknown as SendEmail };
+const env: Env = { ...rest, SIGN_IN_SECRET: "a test secret", LINK_HOST: "api.example.com", EMAIL_FROM: "hello@example.com", EMAIL: { send: async ({ text }: { text: string }) => void mail.push(text) } as unknown as SendEmail };
 const db = env.DB;
 
 let phones = 0;

@@ -149,6 +149,6 @@ export default {
   },
 
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await env.DB.batch(clearExpired(env.DB));
+    await env.DB.batch(clearExpired({ db: env.DB }));
   },
 };

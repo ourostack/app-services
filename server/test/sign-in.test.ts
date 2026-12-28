@@ -1,6 +1,7 @@
 import { env as bindings } from "cloudflare:workers";
 import { createExecutionContext } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { KeyStore } from "../attest.ts";
 import { newSecret } from "../contact.ts";
 import { sha256Hex } from "../http.ts";
 import { LIMITS } from "../limits.ts";
@@ -64,8 +65,15 @@ describe("a code or link", () => {
     await ask("a@example.com", network, home);
     await expect(ask("b@example.com", network, home)).rejects.toMatchObject({ status: 429 });
     const address = { ...app, limits: { codesPerAddress: one(1) } };
+    await ask("sam@example.com", address, home);
+    await expect(ask("sam@example.com", address, home)).rejects.toMatchObject({ status: 429 });
     await ask("sam@example.com", address);
-    await expect(ask("sam@example.com", address)).rejects.toMatchObject({ status: 429 });
+    const inbox = { ...app, limits: { emailsPerAddress: one(1) } };
+    await ask("sam@example.com", inbox);
+    await expect(ask("sam@example.com", inbox)).rejects.toMatchObject({ status: 429 });
+    const block = { ...app, limits: { codesPerIpBlock: one(1) } };
+    await ask("a@example.com", block, from("2001:db8:1:1::1"));
+    await expect(ask("b@example.com", block, from("2001:db8:1:2::1"))).rejects.toMatchObject({ status: 429 });
     const codes = { ...app, limits: { emailedCodesPerDay: one(1) } };
     expect((await ask("c@example.com", codes)).code).toBeDefined();
     const later = await ask("d@example.com", codes);
@@ -153,7 +161,8 @@ it("clears only what has run out", async () => {
   const keep = await keepProof(db, apple("004"));
   await keepProof(db, apple("005"));
   await db.prepare("UPDATE proofs SET expires_at = '2020-01-01T00:00:00.000Z' WHERE subject = '005'").run();
-  await db.batch(clearExpired(db));
+  expect(clearExpired({ ...app, keys: {} as KeyStore })).toHaveLength(2);
+  await db.batch(clearExpired(app));
   expect((await signUpProof(app, from(), keep)).subject).toBe("004");
   expect(await db.prepare("SELECT count(*) AS n FROM proofs").first("n")).toBe(1);
 });

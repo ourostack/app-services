@@ -23,7 +23,7 @@ npm run dev
 | More than 20 accounts or 20 codes an hour from one network | `429` |
 | More than 300 texts or 20,000 emails in a day, from everybody | `503`, and nothing is sent |
 
-Emailed codes stop sooner, at 10 a day for one address and 500 for everybody, so nobody can guess one. After that an email carries only its link, so nobody can use up your codes to keep you out.
+Emailed codes stop sooner, at 10 a day for one address and 500 for everybody, so nobody can guess one. After that an email carries only its link, so somebody using up your codes doesn't keep you out. One address gets 5 emails an hour for each network asking, and 30 from all of them. A phone number gets 5 texts an hour and 10 a day, because each one costs money.
 
 Its `.github/sign-up.json` names the test for each, and its `sign-up` workflow checks that file. Change `APP` in `src/index.ts`, and the names and IDs in `wrangler.toml`. [This repository's CI](.github/workflows/ci.yml) starts an app from it on every change and asks it for an account with no proof.
 
@@ -60,13 +60,13 @@ const proof = await signUpProof(app, request, body.proof);   // 403 without one,
 await db.batch([insertAccount, ...identityRows(db, proof, id)]);
 ```
 
-If that batch fails and `alreadyHasAccount(error)` is true, tell them to sign in again. `identityRows` takes only a proof, so an account made without one has no way in. Run `clearExpired` every hour. Change a limit with `limits` in the `SignIn`.
+If that batch fails and `alreadyHasAccount(error)` is true, tell them to sign in again. `identityRows` takes only a proof, so an account made without one has no way in. Run `db.batch(clearExpired(app))` every hour. Change a limit with `limits` in the `SignIn`.
 
 `challenge` is the SHA-256 of a secret the phone keeps, and `verifier` is that secret, so a code works only on the phone that asked for it.
 
 ## App Attest
 
-Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`, and add routes for `postChallenge` and `postKey`. The phone calls `/v1/app/challenge` and `/v1/app/keys` unless you give `AppProof` other `paths`. Keys and challenges go in the template's tables, or wherever a `KeyStore` of yours puts them. It counts `proof_account_ok`, `proof_account_missing` and so on in `event_counts`, and refuses nobody: refuse only once your counts show real people pass. A phone that can't run App Attest, or Apple being down, never stops anyone.
+Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`, and add routes for `postChallenge` and `postKey`. The phone calls `/v1/app/challenge` and `/v1/app/keys` unless you give `AppProof` other `paths`. Keys and challenges go in the template's tables, or wherever a `KeyStore` of yours puts them, which then deletes old ones itself. It counts `proof_account_ok`, `proof_account_missing` and so on in `event_counts`, and refuses nobody: refuse only once your counts show real people pass. A phone that can't run App Attest, or Apple being down, never stops anyone.
 
 `testPhone` from `app-services/testing` signs requests in your tests the way a real phone does.
 

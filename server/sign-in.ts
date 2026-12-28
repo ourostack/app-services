@@ -66,13 +66,16 @@ export async function sendSignIn(s: SignIn, request: Request, typed: unknown, ch
   const address = await sha256Hex(to.address);
   await enforce(s.db, [
     [limits.codesPerIp, ip],
-    [limits.codesPerAddress, address],
+    [limits.codesPerIpBlock, clientIp(request, 48)],
+    [limits.codesPerAddress, to.kind === "phone" ? address : `${address}:${ip}`],
   ]);
   if (to.kind === "phone") {
     await enforce(s.db, [
       [limits.textsPerIpDay, ip],
       [limits.codesPerAddressDay, address],
     ]);
+  } else {
+    await enforce(s.db, [[limits.emailsPerAddress, address]]);
   }
   if (!(await allows(s.db, [[to.kind === "phone" ? limits.textsPerDay : limits.emailsPerDay, "all"]]))) {
     console.error(`sign-in ${to.kind === "phone" ? "texts" : "emails"} reached the day's limit`);
@@ -216,12 +219,16 @@ export function identityRows(db: D1Database, proof: Proof, accountId: string): D
 /** What `identityRows` fails with when the person already has an account, as when they press the button twice. */
 export const alreadyHasAccount = (err: unknown): boolean => String(err).includes("UNIQUE constraint failed: identities.");
 
-/** Deletes what has run out. Run it from the Worker's `scheduled`. */
-export function clearExpired(db: D1Database): D1PreparedStatement[] {
-  return [
+/** Deletes what has run out. Run it from the Worker's `scheduled`. A `KeyStore` of your own clears its own. */
+export function clearExpired({ db, keys }: Pick<RealApp, "db" | "keys">): D1PreparedStatement[] {
+  const rows = [
     db.prepare("DELETE FROM proofs WHERE expires_at < ?1").bind(nowIso()),
+    db.prepare("DELETE FROM rate_limits WHERE expires_at < ?1").bind(Math.floor(Date.now() / 1000)),
+  ];
+  if (keys) return rows;
+  return [
+    ...rows,
     db.prepare("DELETE FROM app_challenges WHERE expires_at < ?1").bind(nowIso()),
     db.prepare("DELETE FROM app_keys WHERE used_on < ?1").bind(new Date(Date.now() - UNUSED_KEY_DAYS * 86_400_000).toISOString().slice(0, 10)),
-    db.prepare("DELETE FROM rate_limits WHERE expires_at < ?1").bind(Math.floor(Date.now() / 1000)),
   ];
 }

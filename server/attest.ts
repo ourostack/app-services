@@ -8,7 +8,7 @@ import { clientIp, enforce, limitsOf, type SignInLimits } from "./limits.ts";
  * https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server
  */
 
-/** Where phones' keys and the challenges they sign are kept. `d1Keys` uses the template's tables. */
+/** Where phones' keys and the challenges they sign are kept. `d1Keys` uses the template's tables. Your own has to delete old ones itself. */
 export interface KeyStore {
   addChallenge(challenge: string, expiresAt: string): Promise<unknown>;
   /** Takes the challenge away. True only for the first to ask, and only before it ran out. */
