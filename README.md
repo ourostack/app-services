@@ -2,7 +2,7 @@
 
 Sign-up that proves who somebody is, limits, App Attest and crash reports, for our apps and their Cloudflare Workers.
 
-An app that uses it makes no account until Apple, an emailed code or a texted code has proved who's asking. Nobody signing up sees a captcha or an extra screen. It does what [our sign-up standard](https://github.com/ourostack/.github/blob/main/agents/sign-up-protections.md) asks for.
+An app that uses it makes no account until Apple, Google, an emailed code or a texted code has proved who's asking. Nobody signing up sees a captcha or an extra screen. It does what [our sign-up standard](https://github.com/ourostack/.github/blob/main/agents/sign-up-protections.md) asks for.
 
 ## Start a new app
 
@@ -33,16 +33,17 @@ To put it live:
 2. `npx wrangler secret put SIGN_IN_SECRET`, with any long random text. It keys the hashes of the codes.
 3. For email, turn on Cloudflare Email Sending for your domain, set `EMAIL_FROM`, and set `LINK_HOST` to the domain this Worker answers on. Give the app the Associated Domain `applinks:` and that domain, so emailed links open it. `AccountKit` reads the link.
 4. For Sign in with Apple and App Attest, set `APP_ATTEST_ID` to your team and bundle ID. `APPLE_KEY_ID` and the secret `APPLE_KEY_P8` let deleting an account end its Sign in with Apple.
-5. For texts, set `TWILIO_KEY_SID`, `TWILIO_KEY_SECRET` and `TWILIO_VERIFY_SERVICE`. Phone numbers are off without them.
-6. `npm run deploy`.
+5. For Sign in with Google, set `GOOGLE_CLIENT_ID` to the *web* client ID your Android app asks with. The app gives Google the SHA-256, in hex, of a random nonce, and sends the nonce itself: `{"google": {"idToken", "nonce"}}`. Google is off without it.
+6. For texts, set `TWILIO_KEY_SID`, `TWILIO_KEY_SECRET` and `TWILIO_VERIFY_SERVICE`. Phone numbers are off without them.
+7. `npm run deploy`.
 
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.1.0/app-services-0.1.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.2.0/app-services-0.2.0.tgz
 ```
 
-Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
+Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to. To add Google to a table from before 0.2.0, let its `kind` be `google`.
 
 Fill in a `SignIn` once, with your database and the ways people sign in, as [the template](template/src/index.ts) does. Then there are three routes:
 
@@ -50,7 +51,7 @@ Fill in a `SignIn` once, with your database and the ways people sign in, as [the
 // 1. Send a code.
 await sendSignIn(app, request, body.to, body.challenge);     // by email or text, inside the limits
 
-// 2. Sign in with Apple's token, the code or the link.
+// 2. Sign in with Apple's or Google's token, the code or the link.
 const proof = await prove(app, request, body);
 const id = await accountFor(db, proof);                      // whoever has an account goes straight in
 if (!id) return json({ proof: await keepProof(db, proof) }); // somebody new picks a name next
@@ -73,7 +74,7 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.1.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.2.0")
 ```
 
 | Library | What it does |

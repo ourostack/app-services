@@ -1,5 +1,5 @@
 /**
- * Proving who somebody is, and making no account without it. A sign-in gives a proof, from Apple or from a code or link
+ * Proving who somebody is, and making no account without it. A sign-in gives a proof, from Apple, Google or a code or link
  * sent to an email address or phone number. Only `signUpProof` reads one back for a new account, and `identityRows`,
  * which ties an account to its owner, takes nothing else.
  */
@@ -7,6 +7,7 @@
 import { exchangeAppleCode, verifyAppleIdentity, type AppleSignInKey } from "./apple.ts";
 import { canText, createSignIn, hashCode, newSecret, normalizeEmail, readContact, reportTextUsed, signInEmail, textCode, type Contact, type TextSender } from "./contact.ts";
 import { addOne, later } from "./counts.ts";
+import { verifyGoogleIdentity } from "./google.ts";
 import { UNUSED_KEY_DAYS, type RealApp } from "./attest.ts";
 import { ApiError, nowIso, onlyKeys, sha256Hex } from "./http.ts";
 import { allows, clientIp, enforce, limitsOf } from "./limits.ts";
@@ -29,13 +30,14 @@ export interface SignIn extends RealApp {
   text?: TextSender | null;
   /** The key is what deleting an account needs, to end its Sign in with Apple. */
   apple?: { clientIds: readonly string[]; key?: AppleSignInKey | null };
+  google?: { clientIds: readonly string[] } | null;
 }
 
-/** Someone Apple vouched for, or whoever got the code or link sent to an address or phone number. */
+/** Someone Apple or Google vouched for, or whoever got the code or link sent to an address or phone number. */
 export interface Proof {
-  kind: "apple" | Contact["kind"];
+  kind: "apple" | "google" | Contact["kind"];
   subject: string;
-  /** An address Apple verified, so email finds the same account. */
+  /** An address Apple or Google verified, so email finds the same account. */
   email: string | null;
   refresh_token: string | null;
 }
@@ -109,11 +111,12 @@ async function sendEmail(s: SignIn, to: string, message: { url: string; code?: s
   }
 }
 
-/** Checks a sign-in: `{apple: {identityToken, nonce, code}}`, `{code, verifier}` or `{link, verifier}`. */
+/** Checks a sign-in: `{apple: {identityToken, nonce, code}}`, `{google: {idToken, nonce}}`, `{code, verifier}` or `{link, verifier}`. */
 export async function prove(s: SignIn, request: Request, body: Record<string, unknown>): Promise<Proof> {
-  onlyKeys(body, ["apple", "code", "link", "verifier"]);
+  onlyKeys(body, ["apple", "google", "code", "link", "verifier"]);
   await enforce(s.db, [[limitsOf(s).signInsPerIp, clientIp(request)]]);
   if (body.apple && typeof body.apple === "object") return appleProof(s, body.apple as Record<string, unknown>);
+  if (body.google && typeof body.google === "object") return googleProof(s, body.google as Record<string, unknown>);
   if (body.code === undefined) return spendLink(s.db, body.link, body.verifier);
   const proof = await spendCode(s, body.code, body.verifier);
   if (proof.kind === "phone" && s.text) later(s.exec, reportTextUsed(s.text, proof.subject));
@@ -129,6 +132,16 @@ async function appleProof(s: SignIn, apple: Record<string, unknown>): Promise<Pr
   const refresh = s.apple.key && typeof apple.code === "string" ? await exchangeAppleCode(apple.code, s.apple.key).catch(() => null) : null;
   return { kind: "apple", subject: identity.sub, email: identity.isPrivateEmail ? null : normalizeEmail(identity.email), refresh_token: refresh };
 }
+
+async function googleProof(s: SignIn, google: Record<string, unknown>): Promise<Proof> {
+  onlyKeys(google, ["idToken", "nonce"]);
+  if (!s.google) throw new ApiError(503, "google_unavailable", "Signing in with Google is taking a break. Use your email for now.");
+  const identity = await verifyGoogleIdentity({ identityToken: String(google.idToken ?? ""), rawNonce: String(google.nonce ?? "") }, { clientIds: s.google.clientIds });
+  return { kind: "google", subject: identity.sub, email: normalizeEmail(identity.email), refresh_token: null };
+}
+
+/** Whether somebody else vouched for this person, and so may have told us an email address of theirs too. */
+const vouched = ({ kind }: Proof) => kind === "apple" || kind === "google";
 
 /**
  * A link works once, and only on the phone that asked for it. Otherwise someone could send you a link to their own
@@ -162,7 +175,7 @@ async function spendCode(s: SignIn, code: unknown, verifier: unknown): Promise<P
   return proof;
 }
 
-/** The account this proof opens, or null for somebody new. An address Apple verified opens the account that has it. */
+/** The account this proof opens, or null for somebody new. An address Apple or Google verified opens the account that has it. */
 export async function accountFor(db: D1Database, proof: Proof): Promise<string | null> {
   const find = (kind: string, subject: string) => db.prepare("SELECT account_id FROM identities WHERE kind = ?1 AND subject = ?2").bind(kind, subject).first<string>("account_id");
   const known = await find(proof.kind, proof.subject);
@@ -170,7 +183,7 @@ export async function accountFor(db: D1Database, proof: Proof): Promise<string |
     if (proof.refresh_token) await db.prepare("UPDATE identities SET refresh_token = ?1 WHERE kind = 'apple' AND subject = ?2").bind(proof.refresh_token, proof.subject).run();
     return known;
   }
-  const byEmail = proof.kind === "apple" && proof.email ? await find("email", proof.email) : null;
+  const byEmail = vouched(proof) && proof.email ? await find("email", proof.email) : null;
   if (byEmail) await db.batch(identityRows(db, proof, byEmail));
   return byEmail;
 }
@@ -204,12 +217,12 @@ export async function signUpProof(s: Pick<SignIn, "app" | "db" | "limits">, requ
 
 /**
  * Makes a proof this account's way in, and spends it. Run these in the same batch that makes the account, so there's
- * never one without the other. An address Apple verified opens the same account by email.
+ * never one without the other. An address Apple or Google verified opens the same account by email.
  */
 export function identityRows(db: D1Database, proof: Proof, accountId: string): D1PreparedStatement[] {
   const insert = "INTO identities (kind, subject, account_id, refresh_token, created_at) VALUES (?1, ?2, ?3, ?4, ?5)";
   const rows = [db.prepare(`INSERT ${insert}`).bind(proof.kind, proof.subject, accountId, proof.refresh_token, nowIso())];
-  if (proof.kind === "apple" && proof.email) {
+  if (vouched(proof) && proof.email) {
     rows.push(db.prepare(`INSERT OR IGNORE ${insert}`).bind("email", proof.email, accountId, null, nowIso()));
   }
   rows.push(db.prepare("DELETE FROM proofs WHERE kind = ?1 AND subject = ?2").bind(proof.kind, proof.subject));
