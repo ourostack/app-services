@@ -1,0 +1,30 @@
+name = "example-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+# app-services checks Apple's certificates with Node's crypto.
+compatibility_flags = ["nodejs_compat"]
+
+# Every hour, deletes expired sign-ins, app keys and limits, which hold IP addresses.
+[triggers]
+crons = ["17 * * * *"]
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false # Cloudflare's log of each request can hold an IP address.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "example"
+database_id = "00000000-0000-0000-0000-000000000000" # from `npx wrangler d1 create example`
+migrations_dir = "migrations"
+
+[[send_email]]
+name = "EMAIL"
+
+[vars]
+EMAIL_FROM = "hello@example.com"
+LINK_HOST = "api.example.com" # this Worker's own domain
+APP_ATTEST_ID = "TEAM123456.com.example.app"

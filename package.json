@@ -1,0 +1,30 @@
+{
+  "name": "app-services",
+  "version": "0.1.0",
+  "description": "Sign-up that proves who somebody is, limits, App Attest and crash reports, for our apps and their Cloudflare Workers.",
+  "license": "MIT",
+  "repository": "github:ourostack/app-services",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" }
+  },
+  "files": ["dist"],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "scratch-app": "node tools/scratch-app.mjs"
+  },
+  "dependencies": {
+    "node-app-attest": "^2.2.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "typescript": "^7.1.2",
+    "vitest": "~4.1.0",
+    "wrangler": "^4.176.0"
+  }
+}
