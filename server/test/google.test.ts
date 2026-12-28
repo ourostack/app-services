@@ -44,6 +44,7 @@ it("gives only an address that's theirs today", async () => {
   expect((await verify(await token({ email: "sam@example.com" }))).email).toBeNull();
   expect((await verify(await token({ email: "sam@notgmail.com" }))).email).toBeNull();
   expect((await verify(await token({ email_verified: false }))).email).toBeNull();
+  expect((await verify(await token({ email: "sam@work.example", hd: "work.example", email_verified: false }))).email).toBeNull();
   expect((await verify(await token({ email: undefined }))).email).toBeNull();
 });
 
