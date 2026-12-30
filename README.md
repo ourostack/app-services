@@ -6,6 +6,8 @@ An app that uses it makes no account until Apple, Google, an emailed code or a t
 
 ## Start a new app
 
+[What a new app starts with](https://github.com/ourostack/.github/blob/main/agents/new-app-stack.md) names the languages and kits for its screens and site, and says how sure each choice is. This template is the server.
+
 ```sh
 npx giget gh:ourostack/app-services/template my-app && cd my-app
 npm install
