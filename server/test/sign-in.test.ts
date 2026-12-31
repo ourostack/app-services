@@ -52,6 +52,24 @@ describe("a code or link", () => {
     await expect(prove(app, from(), { code, verifier })).rejects.toMatchObject({ code: "wrong_code" });
   });
 
+  it("talks about a browser to somebody on a website, and about a phone to everybody else", async () => {
+    const both: { text: string; html: string }[] = [];
+    const email = { linkHost: "app.example", send: async (_to: string, sent: { text: string; html: string }) => void both.push(sent) };
+    const refused = "That link is used up, or";
+    for (const [s, words, why] of [
+      [{ ...app, email, browser: true }, "open this link in the browser where you asked for it:", `${refused} you asked for it in another browser. Ask for a new one here.`],
+      [{ ...app, email }, "tap this link on the phone you're signing in on:", `${refused} it was for another phone. Ask for a new one here.`],
+    ] as [SignIn, string, string][]) {
+      both.length = 0;
+      await ask("sam@example.com", s);
+      await ask("sam@example.com", s, from(), true);
+      for (const part of [both[0]!.text, both[0]!.html]) expect(part).toContain(`Or ${words}`);
+      for (const part of [both[1]!.text, both[1]!.html]) expect(part).toContain(words[0]!.toUpperCase() + words.slice(1));
+      if (s.browser) for (const { text, html } of both) expect(text + html).not.toMatch(/phone/i);
+      await expect(prove(s, from(), { link: "x", verifier: "y" })).rejects.toMatchObject({ code: "proof_expired", message: why });
+    }
+  });
+
   it("runs out", async () => {
     const { verifier, code } = await ask("sam@example.com");
     await db.prepare("UPDATE proofs SET expires_at = '2020-01-01T00:00:00.000Z'").run();

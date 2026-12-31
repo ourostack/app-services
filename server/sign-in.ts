@@ -20,6 +20,8 @@ const CODE_TRIES = 5;
 export interface SignIn extends RealApp {
   /** The name people know, for the email and for telling an old build to update. */
   app: string;
+  /** This request came from a website, so the email and a refused link talk about a browser instead of a phone. */
+  browser?: boolean;
   /** Keys the hashes of codes. Keep it out of the database: a Worker secret. */
   secret?: string;
   /**
@@ -94,7 +96,7 @@ export async function sendSignIn(s: SignIn, request: Request, typed: unknown, ch
       .bind(message.tokenHash, withCode ? message.codeHash : null, to.kind, to.address, challenge, message.expiresAt.toISOString()),
   ]);
   if (to.kind === "phone") await textCode(s.text!, to.address, message.code);
-  else await sendEmail(s, to.address, { url: `https://${s.email!.linkHost}/signin#${message.token}`, code: withCode ? message.code : undefined });
+  else await sendEmail(s, to.address, { url: `https://${s.email!.linkHost}/signin#${message.token}`, code: withCode ? message.code : undefined, browser: s.browser });
   // Codes sent against codes used: how we'd notice them going missing.
   if (withCode) later(s.exec, addOne(s.db, `${to.kind}_code_sent`));
 }
@@ -117,7 +119,7 @@ export async function prove(s: SignIn, request: Request, body: Record<string, un
   await enforce(s.db, [[limitsOf(s).signInsPerIp, clientIp(request)]]);
   if (body.apple && typeof body.apple === "object") return appleProof(s, body.apple as Record<string, unknown>);
   if (body.google && typeof body.google === "object") return googleProof(s, body.google as Record<string, unknown>);
-  if (body.code === undefined) return spendLink(s.db, body.link, body.verifier);
+  if (body.code === undefined) return spendLink(s, body.link, body.verifier);
   const proof = await spendCode(s, body.code, body.verifier);
   if (proof.kind === "phone" && s.text) later(s.exec, reportTextUsed(s.text, proof.subject));
   later(s.exec, addOne(s.db, `${proof.kind}_code_used`));
@@ -147,13 +149,13 @@ const vouched = ({ kind }: Proof) => kind === "apple" || kind === "google";
  * A link works once, and only on the phone that asked for it. Otherwise someone could send you a link to their own
  * address, and tapping it would tie your account to them.
  */
-async function spendLink(db: D1Database, link: unknown, verifier: unknown): Promise<Proof> {
+async function spendLink(s: SignIn, link: unknown, verifier: unknown): Promise<Proof> {
   if (typeof link !== "string" || typeof verifier !== "string") throw proofExpired();
-  const proof = await db
+  const proof = await s.db
     .prepare("DELETE FROM proofs WHERE token_hash = ?1 AND challenge = ?2 AND expires_at > ?3 RETURNING kind, subject, email, refresh_token")
     .bind(await sha256Hex(link), await sha256Hex(verifier), nowIso())
     .first<Proof>();
-  if (!proof) throw new ApiError(401, "proof_expired", "That link is used up, or it was for another phone. Ask for a new one here.");
+  if (!proof) throw new ApiError(401, "proof_expired", `That link is used up, or ${s.browser ? "you asked for it in another browser" : "it was for another phone"}. Ask for a new one here.`);
   return proof;
 }
 

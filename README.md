@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.2.0/app-services-0.2.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.3.0/app-services-0.3.0.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -83,6 +83,8 @@ await db.batch([insertAccount, ...identityRows(db, proof, id)]);
 If that batch fails and `alreadyHasAccount(error)` is true, tell them to sign in again. `identityRows` takes only a proof, so an account made without one has no way in. Run `db.batch(clearExpired(app))` every hour. Change a limit with `limits` in the `SignIn`.
 
 `challenge` is the SHA-256 of a secret the phone keeps, and `verifier` is that secret, so a code works only on the phone that asked for it.
+
+If people sign in on your website too, set `browser: true` and that site's `linkHost` for its requests. The email then says to open the link in the browser where they asked, not on their phone.
 
 ## App Attest
 
