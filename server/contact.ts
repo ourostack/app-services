@@ -80,19 +80,20 @@ export async function createSignIn(secret: string, challenge: string, options: {
 
 /**
  * The email, as text and as HTML that says the same thing. "code" beside the digits is what Mail's autofill looks for.
- * Without a code it's only the link.
+ * Without a code it's only the link. `browser` is for somebody signing in on a website, maybe on a computer.
  */
-export function signInEmail(app: string, { code, url }: { code?: string; url: string }, minutes = 15): { subject: string; text: string; html: string } {
+export function signInEmail(app: string, { code, url, browser }: { code?: string; url: string; browser?: boolean }, minutes = 15): { subject: string; text: string; html: string } {
   const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const link = `<p><a href="${escape(url)}">Sign in to ${escape(app)}</a></p>`;
   const page = (html: string) => `<div style="font:16px/1.5 system-ui,sans-serif">${html}</div>`;
+  const where = browser ? "open this link in the browser where you asked for it:" : "tap this link on the phone you're signing in on:";
   if (!code) {
-    const lead = "Tap this link on the phone you're signing in on:";
+    const lead = where[0].toUpperCase() + where.slice(1);
     const note = `It works once, for ${minutes} minutes. Didn't ask to sign in? Ignore this email and nothing happens.`;
     return { subject: `Sign in to ${app}`, text: [lead, url, note].join("\n\n"), html: page(`<p>${escape(lead)}</p>${link}<p>${escape(note)}</p>`) };
   }
   const subject = `${code} is your ${app} code`;
-  const tap = "Or tap this link on the phone you're signing in on:";
+  const tap = `Or ${where}`;
   const note = `Either one works once, for ${minutes} minutes. Never share the code: nobody from ${app} will ask for it. Didn't ask to sign in? Ignore this email and nothing happens.`;
   return {
     subject,
