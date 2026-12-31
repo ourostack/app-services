@@ -1,6 +1,6 @@
 # app-services
 
-Sign-up that proves who somebody is, limits, App Attest and crash reports, for our apps and their Cloudflare Workers.
+Sign-up that proves who somebody is, limits, App Attest, crash reports, daily totals and experiments, for our apps and their Cloudflare Workers.
 
 An app that uses it makes no account until Apple, Google, an emailed code or a texted code has proved who's asking. Nobody signing up sees a captcha or an extra screen. It does what [our sign-up standard](https://github.com/ourostack/.github/blob/main/agents/sign-up-protections.md) asks for.
 
@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.3.0/app-services-0.3.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.4.0/app-services-0.4.0.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -92,10 +92,29 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 
 `testPhone` from `app-services/testing` signs requests in your tests the way a real phone does.
 
+## Daily totals, and PostHog
+
+`addOne` keeps a day's totals in your own database. `share(db, "opened")` keeps one for PostHog too. Run `sendShared(db, { app: "example", key })` every hour: once a UTC day is over, it sends that day's totals as `example_count` events with a `name` and a `count`, then forgets them. A day PostHog didn't take goes again with the next run, under the same IDs.
+
+PostHog hears from your server and never from a phone, so it gets no address, no time of day and nothing that says who, or how many people it was. That suits an app about something private. An app that has to follow one person from step to step needs its own events.
+
+`key` is the project key our other apps ship with, and nothing is sent without it. **If your privacy page promises to tell people before a new company gets anything, tell them first,** and call `share` only for a phone that says it has.
+
+## Experiments
+
+One short JSON file, written before it starts, says what is being tried, the guess, what decides it, what mustn't get worse and when it ends. The app, the server and whoever ends it read the same file. `Experiment` in [`server/experiment.ts`](server/experiment.ts) says what each part is for.
+
+1. **Try it on made-up people:** `node tools/made-up-people.mjs my-experiment.json` says how often it would find a real difference with 5, 12, 50 or 200 people, and how often it would be fooled.
+2. **Deal the versions** with `deal` on the web or `Deck` in `ExperimentKit`. Each comes once before any comes again, so all get a fair go with the same person.
+3. **Count** under the names `tryNames` gives, such as `try.nudge.silly.tapped`. Let your server take only those.
+4. **Read it once, when it's over,** with `read`. Each version is better, worse or "can't tell". One that wins taps and makes a guard worse is worse.
+
+This is for things that change every time, like a line of text. A new screen that should stay the same for one person needs people counted, not goes, and `read` doesn't do that. PostHog's own experiments do.
+
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.2.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.4.0")
 ```
 
 | Library | What it does |
@@ -103,5 +122,6 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 | `AccountKit` | Sign in with Apple's nonce, one field for a phone number or an email, emailed links, and the Keychain |
 | `AppProofKit` | App Attest. `AppProof.proof(method:path:body:)` gives the `X-App-Proof` header, and never holds a request up for more than 1.5 seconds |
 | `DiagnosticsKit` | Crash and hang reports from MetricKit |
+| `ExperimentKit` | Reads an experiment's file and deals its versions like a shuffled pack |
 
 It needs iOS 18 or macOS 15.

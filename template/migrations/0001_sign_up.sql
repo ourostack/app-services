@@ -70,3 +70,11 @@ CREATE TABLE event_counts (
   count INTEGER NOT NULL,
   PRIMARY KEY (day, build, name)
 );
+
+-- Daily totals waiting for the day to end, when PostHog is told. Then they go.
+CREATE TABLE shared_counts (
+  day   TEXT NOT NULL,
+  name  TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  PRIMARY KEY (day, name)
+);

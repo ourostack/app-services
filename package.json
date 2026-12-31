@@ -1,7 +1,7 @@
 {
   "name": "app-services",
-  "version": "0.3.0",
-  "description": "Sign-up that proves who somebody is, limits, App Attest and crash reports, for our apps and their Cloudflare Workers.",
+  "version": "0.4.0",
+  "description": "Sign-up that proves who somebody is, limits, App Attest, crash reports, daily totals and experiments, for our apps and their Cloudflare Workers.",
   "license": "MIT",
   "repository": "github:ourostack/app-services",
   "type": "module",
