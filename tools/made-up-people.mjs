@@ -2,7 +2,8 @@
 //
 //   node tools/made-up-people.mjs <experiment.json> [--people 5,12,50,200] [--weeks 13] [--goes 10] [--runs 1000]
 //
-// It deals and reads with the real code in server/. Everybody's own habit of saying yes differs a lot, as real people's do.
+// It deals and reads with the real code in server/. Everybody's own habit of saying yes differs a lot, and so does what they
+// like: some find a line twice as good as others do, even when it's no better on the whole.
 import { readFileSync } from "node:fs";
 import { deal } from "../server/deck.ts";
 import { read, tryName } from "../server/experiment.ts";
@@ -22,11 +23,12 @@ const random = () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
+const normal = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
 const gamma = (shape) => {
   if (shape < 1) return gamma(shape + 1) * random() ** (1 / shape);
   const d = shape - 1 / 3, c = 1 / Math.sqrt(9 * d);
   for (;;) {
-    const x = Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random()), v = (1 + c * x) ** 3;
+    const x = normal(), v = (1 + c * x) ** 3;
     if (v > 0 && Math.log(1 - random()) < 0.5 * x * x + d - d * v + d * Math.log(v)) return d * v;
   }
 };
@@ -36,14 +38,14 @@ function live(people, times) {
   const counts = {};
   const add = (version, what) => { const name = tryName(experiment, version, what); counts[name] = (counts[name] ?? 0) + 1; };
   for (let i = 0; i < people; i++) {
-    const a = gamma(0.8), yes = a / (a + gamma(3.2)), many = Math.round((gamma(1.2) / 1.2) * goes * weeks);
+    const a = gamma(0.8), yes = a / (a + gamma(3.2)), taste = experiment.versions.map(() => Math.exp(0.35 * normal())), many = Math.round((gamma(1.2) / 1.2) * goes * weeks);
     let deck;
     for (let n = 0; n < many; n++) {
       const dealt = deal(experiment.versions, deck, random);
       deck = dealt.deck;
       const { name, kind } = dealt.version;
       add(name, experiment.shown);
-      if (random() < Math.min(1, yes * times(name, kind))) add(name, experiment.decides);
+      if (random() < Math.min(1, yes * times(name, kind) * taste[experiment.versions.indexOf(dealt.version)])) add(name, experiment.decides);
       for (const guard of Object.keys(experiment.guards)) if (random() < yes / 2) add(name, guard);
     }
   }

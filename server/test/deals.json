@@ -38,7 +38,7 @@
   ]
  },
  {
-  "name": "not two of a kind when there's a choice",
+  "name": "kinds change nothing",
   "versions": [
    {
     "name": "a",
@@ -115,6 +115,40 @@
    "a",
    "new",
    "a",
+   "b",
+   "a"
+  ]
+ },
+ {
+  "name": "a saved pack goes on where it was",
+  "versions": [
+   {
+    "name": "a"
+   },
+   {
+    "name": "b"
+   },
+   {
+    "name": "c"
+   }
+  ],
+  "random": [
+   0.9,
+   0.1
+  ],
+  "start": {
+   "left": [
+    "c",
+    "a"
+   ],
+   "last": "c"
+  },
+  "dealt": [
+   "a",
+   "c",
+   "b",
+   "a",
+   "c",
    "b",
    "a"
   ]

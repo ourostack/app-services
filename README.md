@@ -94,20 +94,30 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 
 ## Daily totals, and PostHog
 
-`addOne` keeps a day's totals in your own database. `share(db, "opened")` keeps one for PostHog too. Run `sendShared(db, { app: "example", key })` every hour: once a UTC day is over, it sends that day's totals as `example_count` events with a `name` and a `count`, then forgets them. A day PostHog didn't take goes again with the next run, under the same IDs.
+`addOne(db, "opened")` keeps a day's totals in your own database. `share(db, "opened")` keeps one for PostHog too. An app made before 0.4.0 adds the `shared_counts` table from [the template's migration](template/migrations/0001_sign_up.sql) in a new migration first.
 
-PostHog hears from your server and never from a phone, so it gets no address, no time of day and nothing that says who, or how many people it was. That suits an app about something private. An app that has to follow one person from step to step needs its own events.
+Run `sendShared(db, { app: "example", key })` every hour, in your Worker's `scheduled`. Once a UTC day has been over for an hour, it sends that day's totals as `example_count` events with a `name` and a `count`. A day PostHog didn't take goes again with the next run, under the same IDs, so nothing counts twice.
+
+PostHog hears from your server and never from a phone, so it gets no address, no time of day and no ID. Take only names from a list of your own, since a name is sent as it is. A total of one is still one person. This suits an app about something private. An app that has to follow one person from step to step needs its own events.
 
 `key` is the project key our other apps ship with, and nothing is sent without it. **If your privacy page promises to tell people before a new company gets anything, tell them first,** and call `share` only for a phone that says it has.
 
 ## Experiments
 
-One short JSON file, written before it starts, says what is being tried, the guess, what decides it, what mustn't get worse and when it ends. The app, the server and whoever ends it read the same file. `Experiment` in [`server/experiment.ts`](server/experiment.ts) says what each part is for.
+One short JSON file, written before it starts, says what is being tried, the guess, what decides it, what mustn't get worse and when it ends. The app, the server and whoever ends it read the same file. `Experiment` in [`server/experiment.ts`](server/experiment.ts) says what each part is for, and [`server/test/nudge.json`](server/test/nudge.json) is one to copy.
 
-1. **Try it on made-up people:** `node tools/made-up-people.mjs my-experiment.json` says how often it would find a real difference with 5, 12, 50 or 200 people, and how often it would be fooled.
+1. **Try it on made-up people.** In a clone of this repository, with Node 22.18 or later: `node tools/made-up-people.mjs my-experiment.json`. It says how often 5, 12, 50 or 200 people would show a real difference, and how often it would be fooled.
 2. **Deal the versions** with `deal` on the web or `Deck` in `ExperimentKit`. Each comes once before any comes again, so all get a fair go with the same person.
-3. **Count** under the names `tryNames` gives, such as `try.nudge.silly.tapped`. Let your server take only those.
-4. **Read it once, when it's over,** with `read`. Each version is better, worse or "can't tell". One that wins taps and makes a guard worse is worse.
+3. **Count each go** with `addOne`, under the names `tryNames(experiment)` gives, such as `try.nudge.silly.tapped`. Let your server take only those. TypeScript needs `file as Experiment` for an imported JSON file.
+4. **Read it once, when it's over.** Add up the days it ran, then `read(experiment, counts, today)`:
+
+   ```sql
+   SELECT name, SUM(count) AS count FROM event_counts WHERE name LIKE 'try.nudge.%' AND day BETWEEN '<from>' AND '<to>' GROUP BY name
+   ```
+
+   Each version is better, worse or "can't tell". One that wins taps and clearly makes a guard worse is worse. When most versions beat the one they're compared with, that one is the dud.
+
+Leave the file alone until it's over. Phones that have the old one go on dealing it, and a server with a new one would turn their counts away.
 
 This is for things that change every time, like a line of text. A new screen that should stay the same for one person needs people counted, not goes, and `read` doesn't do that. PostHog's own experiments do.
 

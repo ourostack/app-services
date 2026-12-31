@@ -2,19 +2,9 @@ import { describe, expect, it } from "vitest";
 import { deal, type Deck } from "../deck.ts";
 import { read, tryName, tryNames, type Experiment } from "../experiment.ts";
 import deals from "./deals.json";
+import file from "./nudge.json";
 
-const nudge: Experiment = {
-  name: "nudge",
-  question: "Which line gets tapped?",
-  guess: "The plain one.",
-  shown: "shown",
-  decides: "tapped",
-  guards: { off: "more is worse", logged: "less is worse" },
-  compareWith: "plain",
-  from: "2027-01-02",
-  to: "2027-04-02",
-  versions: [{ name: "plain", kind: "plain" }, { name: "silly", kind: "silly" }, { name: "sillier", kind: "silly" }],
-};
+const nudge = file as Experiment;
 const after = "2027-04-03";
 /** 400 goes each, with how many were tapped, turned it off and logged one. */
 const counts = (rows: Record<string, [tapped: number, off?: number, logged?: number]>) =>
@@ -62,7 +52,18 @@ describe("reading an experiment", () => {
   });
 
   it("reads kinds too, which have more goes each", () => {
-    const { kinds } = read(nudge, counts({ plain: [80], silly: [110], sillier: [112] }), after);
-    expect(kinds).toEqual([{ name: "plain", shown: 400, decided: 80, verdict: "worse" }, { name: "silly", shown: 800, decided: 222, verdict: "can't tell" }]);
+    const { kinds } = read(nudge, counts({ plain: [80], silly: [115], sillier: [117] }), after);
+    expect(kinds).toEqual([{ name: "plain", shown: 400, decided: 80, verdict: "can't tell" }, { name: "silly", shown: 800, decided: 232, verdict: "better" }]);
+  });
+
+  it("lets one of two win", () => {
+    const two = { ...nudge, versions: nudge.versions.slice(0, 2) };
+    expect(read(two, counts({ plain: [40], silly: [90] }), after)).toMatchObject({ kinds: [], versions: [{ verdict: "can't tell" }, { verdict: "better" }] });
+  });
+
+  it("isn't fooled by something too rare to judge, and says when a count can't be right", () => {
+    expect(verdicts({ plain: [80, 0], silly: [80, 6], sillier: [80, 0] })).toMatchObject({ silly: "can't tell" });
+    expect(() => verdicts({ plain: [80], silly: [401], sillier: [80] })).toThrow("more \"tapped\" than goes");
+    expect(() => read({ ...nudge, compareWith: "gone" }, {}, after)).toThrow("no version called gone");
   });
 });

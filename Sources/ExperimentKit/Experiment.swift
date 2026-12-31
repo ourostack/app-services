@@ -23,11 +23,14 @@ public struct Experiment: Decodable, Sendable {
     public func counts(_ what: String, for version: String) -> String { "try.\(name).\(version).\(what)" }
 
     /// Whether it counts on this day, in UTC. The versions keep coming afterwards, until somebody takes the losers out.
-    public func isOn(at now: Date) -> Bool { (from...to).contains(now.formatted(.iso8601.year().month().day())) }
+    public func isOn(at now: Date) -> Bool {
+        let day = now.formatted(.iso8601.year().month().day())
+        return from <= day && day <= to
+    }
 }
 
 /// A shuffled pack of versions: each comes once before any comes again, so all get a fair go with the same person. Never the
-/// same twice running, and not two of a kind either when there's a choice. Keep it on the phone between goes.
+/// same twice running, unless it's the only one. Keep it on the phone between goes.
 public struct Deck: Codable, Equatable, Sendable {
     public private(set) var left: [String]
     public private(set) var last: String?
@@ -36,17 +39,14 @@ public struct Deck: Codable, Equatable, Sendable {
 
     /// `random` gives a number from 0 up to 1, and is only changed in tests.
     public mutating func deal(_ versions: [Experiment.Version], random: () -> Double = { .random(in: 0..<1) }) -> Experiment.Version? {
-        func find(_ name: String?) -> Experiment.Version? { versions.first { $0.name == name } }
-        left.removeAll { find($0) == nil }
+        left.removeAll { name in !versions.contains { $0.name == name } }
         if left.isEmpty {
             left = versions.map(\.name)
             for i in stride(from: left.count - 1, to: 0, by: -1) { left.swapAt(i, Int(random() * Double(i + 1))) }
         }
-        let kind = find(last)?.kind
-        let next = left.first { $0 != last && (kind == nil || find($0)?.kind != kind) } ?? left.first { $0 != last } ?? left.first
-        guard let next else { return nil }
+        guard let next = left.first(where: { $0 != last }) ?? left.first else { return nil }
         left.removeAll { $0 == next }
         last = next
-        return find(next)
+        return versions.first { $0.name == next }
     }
 }
