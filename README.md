@@ -106,7 +106,7 @@ PostHog hears from your server and never from a phone, so it gets no address, no
 
 One short JSON file, written before it starts, says what is being tried, the guess, what decides it, what mustn't get worse and when it ends. The app, the server and whoever ends it read the same file. `Experiment` in [`server/experiment.ts`](server/experiment.ts) says what each part is for, and [`server/test/nudge.json`](server/test/nudge.json) is one to copy.
 
-1. **Try it on made-up people.** In a clone of this repository, with Node 22.18 or later: `node tools/made-up-people.mjs my-experiment.json`. It says how often 5, 12, 50 or 200 people would show a real difference, and how often it would be fooled.
+1. **Try it on made-up people.** In a clone of this repository, with Node 22.18 or later: `node tools/made-up-people.mjs my-experiment.json`. It says how often 5, 12, 50 or 200 people would show a real difference, and how often it would be fooled. With 14 lines and people whose tastes really differ, it was fooled up to about one time in eight. So use this for things that are cheap to get wrong.
 2. **Deal the versions** with `deal` on the web or `Deck` in `ExperimentKit`. Each comes once before any comes again, so all get a fair go with the same person.
 3. **Count each go** with `addOne`, under the names `tryNames(experiment)` gives, such as `try.nudge.silly.tapped`. Let your server take only those. TypeScript needs `file as Experiment` for an imported JSON file.
 4. **Read it once, when it's over.** Add up the days it ran, then `read(experiment, counts, today)`:
