@@ -1,6 +1,6 @@
 # app-services
 
-Sign-up that proves who somebody is, limits, App Attest and crash reports, for our apps and their Cloudflare Workers.
+Sign-up that proves who somebody is, limits, App Attest, crash reports, daily totals and experiments, for our apps and their Cloudflare Workers.
 
 An app that uses it makes no account until Apple, Google, an emailed code or a texted code has proved who's asking. Nobody signing up sees a captcha or an extra screen. It does what [our sign-up standard](https://github.com/ourostack/.github/blob/main/agents/sign-up-protections.md) asks for.
 
@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.3.0/app-services-0.3.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.4.0/app-services-0.4.0.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -92,10 +92,39 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 
 `testPhone` from `app-services/testing` signs requests in your tests the way a real phone does.
 
+## Daily totals, and PostHog
+
+`addOne(db, "opened")` keeps a day's totals in your own database. `share(db, "opened")` keeps one for PostHog too. An app made before 0.4.0 adds the `shared_counts` table from [the template's migration](template/migrations/0001_sign_up.sql) in a new migration first.
+
+Run `sendShared(db, { app: "example", key })` every hour, in your Worker's `scheduled`. Once a UTC day has been over for an hour, it sends that day's totals as `example_count` events with a `name` and a `count`. A day PostHog didn't take goes again with the next run, under the same IDs, so nothing counts twice.
+
+PostHog hears from your server and never from a phone, so it gets no address, no time of day and no ID. Take only names from a list of your own, since a name is sent as it is. A total of one is still one person. This suits an app about something private. An app that has to follow one person from step to step needs its own events.
+
+`key` is the project key our other apps ship with, and nothing is sent without it. **If your privacy page promises to tell people before a new company gets anything, tell them first,** and call `share` only for a phone that says it has.
+
+## Experiments
+
+One short JSON file, written before it starts, says what is being tried, the guess, what decides it, what mustn't get worse and when it ends. The app, the server and whoever ends it read the same file. `Experiment` in [`server/experiment.ts`](server/experiment.ts) says what each part is for, and [`server/test/nudge.json`](server/test/nudge.json) is one to copy.
+
+1. **Try it on made-up people.** In a clone of this repository, with Node 22.18 or later: `node tools/made-up-people.mjs my-experiment.json`. It says how often 5, 12, 50 or 200 people would show a real difference, and how often it would be fooled. With 14 lines and people whose tastes really differ, it was fooled up to about one time in eight. So use this for things that are cheap to get wrong.
+2. **Deal the versions** with `deal` on the web or `Deck` in `ExperimentKit`. Each comes once before any comes again, so all get a fair go with the same person.
+3. **Count each go** with `addOne`, under the names `tryNames(experiment)` gives, such as `try.nudge.silly.tapped`. Let your server take only those. TypeScript needs `file as Experiment` for an imported JSON file.
+4. **Read it once, when it's over.** Add up the days it ran, then `read(experiment, counts, today)`:
+
+   ```sql
+   SELECT name, SUM(count) AS count FROM event_counts WHERE name LIKE 'try.nudge.%' AND day BETWEEN '<from>' AND '<to>' GROUP BY name
+   ```
+
+   Each version is better, worse or "can't tell". One that wins taps and clearly makes a guard worse is worse. When most versions beat the one they're compared with, that one is the dud.
+
+Leave the file alone until it's over. Phones that have the old one go on dealing it, and a server with a new one would turn their counts away.
+
+This is for things that change every time, like a line of text. A new screen that should stay the same for one person needs people counted, not goes, and `read` doesn't do that. PostHog's own experiments do.
+
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.2.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.4.0")
 ```
 
 | Library | What it does |
@@ -103,5 +132,6 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 | `AccountKit` | Sign in with Apple's nonce, one field for a phone number or an email, emailed links, and the Keychain |
 | `AppProofKit` | App Attest. `AppProof.proof(method:path:body:)` gives the `X-App-Proof` header, and never holds a request up for more than 1.5 seconds |
 | `DiagnosticsKit` | Crash and hang reports from MetricKit |
+| `ExperimentKit` | Reads an experiment's file and deals its versions like a shuffled pack |
 
 It needs iOS 18 or macOS 15.

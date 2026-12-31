@@ -1,6 +1,6 @@
 # AGENTS.md: app-services
 
-What our apps share to sign people up safely. [README.md](README.md) says what it does and how an app uses it.
+What our apps share to sign people up safely, count what gets used and try things out. [README.md](README.md) says what it does and how an app uses it.
 
 - `server/` is the Worker half, `Sources/` the iPhone half, and `template/` the app somebody starts from.
 - Nothing in the code names an app. What differs between apps is passed in.
