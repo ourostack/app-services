@@ -66,7 +66,13 @@ describe("a code or link", () => {
       for (const part of [both[0]!.text, both[0]!.html]) expect(part).toContain(`Or ${words}`);
       for (const part of [both[1]!.text, both[1]!.html]) expect(part).toContain(words[0]!.toUpperCase() + words.slice(1));
       if (s.browser) for (const { text, html } of both) expect(text + html).not.toMatch(/phone/i);
-      await expect(prove(s, from(), { link: "x", verifier: "y" })).rejects.toMatchObject({ code: "proof_expired", message: why });
+      const { link, verifier } = await ask("sam@example.com", { ...s, email: app.email });
+      const ranOut = "That sign-in ran out. Ask for a new one.";
+      for (const [held, message] of [[undefined, s.browser ? why : ranOut], [null, s.browser ? why : ranOut], ["", why], [newSecret(), why]]) {
+        await expect(prove(s, from(), { link, verifier: held })).rejects.toMatchObject({ code: "proof_expired", message });
+      }
+      expect(await prove(s, from(), { link, verifier })).toMatchObject({ subject: "sam@example.com" });
+      await expect(prove(s, from(), { link, verifier })).rejects.toMatchObject({ code: "proof_expired", message: why });
     }
   });
 

@@ -101,7 +101,7 @@ export async function sendSignIn(s: SignIn, request: Request, typed: unknown, ch
   if (withCode) later(s.exec, addOne(s.db, `${to.kind}_code_sent`));
 }
 
-async function sendEmail(s: SignIn, to: string, message: { url: string; code?: string }): Promise<void> {
+async function sendEmail(s: SignIn, to: string, message: { url: string; code?: string; browser?: boolean }): Promise<void> {
   try {
     await s.email!.send(to, signInEmail(s.app, message));
   } catch (err) {
@@ -150,12 +150,14 @@ const vouched = ({ kind }: Proof) => kind === "apple" || kind === "google";
  * address, and tapping it would tie your account to them.
  */
 async function spendLink(s: SignIn, link: unknown, verifier: unknown): Promise<Proof> {
-  if (typeof link !== "string" || typeof verifier !== "string") throw proofExpired();
+  const refused = () => new ApiError(401, "proof_expired", `That link is used up, or ${s.browser ? "you asked for it in another browser" : "it was for another phone"}. Ask for a new one here.`);
+  // A browser that never asked has no verifier to send.
+  if (typeof link !== "string" || typeof verifier !== "string") throw s.browser ? refused() : proofExpired();
   const proof = await s.db
     .prepare("DELETE FROM proofs WHERE token_hash = ?1 AND challenge = ?2 AND expires_at > ?3 RETURNING kind, subject, email, refresh_token")
     .bind(await sha256Hex(link), await sha256Hex(verifier), nowIso())
     .first<Proof>();
-  if (!proof) throw new ApiError(401, "proof_expired", `That link is used up, or ${s.browser ? "you asked for it in another browser" : "it was for another phone"}. Ask for a new one here.`);
+  if (!proof) throw refused();
   return proof;
 }
 
