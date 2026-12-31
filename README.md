@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.4.0/app-services-0.4.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.5.0/app-services-0.5.0.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -124,12 +124,13 @@ This is for things that change every time, like a line of text. A new screen tha
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.4.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.5.0")
 ```
 
 | Library | What it does |
 | --- | --- |
 | `AccountKit` | Sign in with Apple's nonce, one field for a phone number or an email, emailed links, and the Keychain |
+| `AccountRules` | How that field and a code are read, on their own and without Foundation, for a browser or an Android phone. `AccountKit` brings it along |
 | `AppProofKit` | App Attest. `AppProof.proof(method:path:body:)` gives the `X-App-Proof` header, and never holds a request up for more than 1.5 seconds |
 | `DiagnosticsKit` | Crash and hang reports from MetricKit |
 | `ExperimentKit` | Reads an experiment's file and deals its versions like a shuffled pack |
