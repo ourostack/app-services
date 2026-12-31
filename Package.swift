@@ -7,12 +7,15 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
         .library(name: "AccountKit", targets: ["AccountKit"]),
+        // How a phone number, an email address and a code are read. Swift alone, so a browser or an Android phone can run it too.
+        .library(name: "AccountRules", targets: ["AccountRules"]),
         .library(name: "AppProofKit", targets: ["AppProofKit"]),
         .library(name: "DiagnosticsKit", targets: ["DiagnosticsKit"]),
         .library(name: "ExperimentKit", targets: ["ExperimentKit"]),
     ],
     targets: [
-        .target(name: "AccountKit"),
+        .target(name: "AccountRules"),
+        .target(name: "AccountKit", dependencies: ["AccountRules"]),
         .target(name: "AppProofKit"),
         .target(name: "DiagnosticsKit"),
         .target(name: "ExperimentKit"),

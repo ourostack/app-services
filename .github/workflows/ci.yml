@@ -49,10 +49,21 @@ jobs:
       - uses: actions/checkout@v4
       - run: swift test
 
+  rules:
+    name: Shared rules off Apple
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build --target AccountRules
+      # Foundation would add megabytes to a page that runs these.
+      - run: "! grep -rn 'import Foundation' Sources/AccountRules"
+
   release:
     name: Release
     if: github.event_name == 'push'
-    needs: [server, swift]
+    needs: [server, swift, rules]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

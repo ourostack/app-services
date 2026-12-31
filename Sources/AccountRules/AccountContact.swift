@@ -1,5 +1,3 @@
-import Foundation
-
 /// What someone typed into a field that takes a phone number or an email address. The server reads it by the same rules
 /// (`contact.ts`) and has the last word; this is for the button's words and for catching a typo before asking.
 public enum AccountContact: Equatable, Sendable {
@@ -11,7 +9,9 @@ public enum AccountContact: Equatable, Sendable {
     /// Canadian number. Nil when it can't be either.
     public init?(_ typed: String) {
         // Contacts can wrap a number in invisible direction marks, and write "+44 (0)20" for +44 20.
-        let text = String(typed.unicodeScalars.filter { $0.properties.generalCategory != .format }).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = String(typed.unicodeScalars.filter { $0.properties.generalCategory != .format })
+        while text.first?.isWhitespace == true { text.removeFirst() }
+        while text.last?.isWhitespace == true { text.removeLast() }
         if text.contains("@") {
             guard text.utf8.count <= 254, text.wholeMatch(of: /[^@\s]+@[^@\s.]+(\.[^@\s.]+)+/) != nil else { return nil }
             self = .email(text)
@@ -20,7 +20,7 @@ public enum AccountContact: Equatable, Sendable {
         guard text.wholeMatch(of: /\+?[0-9\s().\-\u{2010}-\u{2015}]+/) != nil else { return nil }
         let abroad = text.hasPrefix("+") || text.hasPrefix("00")
         var digits = text
-        if abroad, let trunk = digits.range(of: "(0)") { digits.removeSubrange(trunk) }
+        if abroad, let trunk = digits.firstRange(of: "(0)") { digits.removeSubrange(trunk) }
         if digits.hasPrefix("00") { digits.removeFirst(2) }
         digits.removeAll { !$0.isNumber }
         if abroad, !digits.hasPrefix("1") {
@@ -38,7 +38,7 @@ public enum AccountContact: Equatable, Sendable {
     /// A number out of somebody's contacts, as `+15552010123`, when it's certain to be a +1 number: those are the only ones
     /// we can text a code to. Without a country code that takes a phone from there, since ten digits in India can be a
     /// stranger's American number. Nil otherwise.
-    public static func surelyPlusOne(_ typed: String, region: String? = Locale.current.region?.identifier) -> String? {
+    public static func surelyPlusOne(_ typed: String, region: String?) -> String? {
         let digits = typed.filter { $0 == "+" || ($0.isASCII && $0.isNumber) }
         guard digits.hasPrefix("+1") || (!digits.hasPrefix("+") && !digits.hasPrefix("0") && region.map(plusOne.contains) == true),
               case .phone(let number) = AccountContact(typed), number.hasPrefix("+1") else { return nil }
