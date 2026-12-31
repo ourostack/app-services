@@ -33,6 +33,7 @@ const KEEP_DAYS = 35;
  */
 export async function sendShared(db: D1Database, { app, key, host = "https://us.i.posthog.com" }: PostHog): Promise<number> {
   if (!key) return 0;
+  await db.prepare("DELETE FROM shared_counts WHERE sent = 1 AND day < ?1").bind(new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10)).run();
   // An hour after midnight, so nothing from the day before is still being written.
   const today = new Date(Date.now() - 3_600_000).toISOString().slice(0, 10);
   const { results } = await db
@@ -55,10 +56,7 @@ export async function sendShared(db: D1Database, { app, key, host = "https://us.
     body: JSON.stringify({ api_key: key, batch }),
   });
   if (!answer.ok) throw new Error(`PostHog said ${answer.status}`);
-  await db.batch([
-    // Only what was sent: one added to meanwhile goes again.
-    ...results.map(({ day, name, count }) => db.prepare("UPDATE shared_counts SET sent = 1 WHERE day = ?1 AND name = ?2 AND count = ?3").bind(day, name, count)),
-    db.prepare("DELETE FROM shared_counts WHERE sent = 1 AND day < ?1").bind(new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10)),
-  ]);
+  // Only what was sent: one added to meanwhile goes again.
+  await db.batch(results.map(({ day, name, count }) => db.prepare("UPDATE shared_counts SET sent = 1 WHERE day = ?1 AND name = ?2 AND count = ?3").bind(day, name, count)));
   return results.length;
 }

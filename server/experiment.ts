@@ -86,8 +86,7 @@ function rows(e: Experiment, counts: Record<string, number>, groups: Group[], fi
     const way = differs(group, e.decides);
     return { ...row, verdict: guard || way < 0 ? "worse" : way > 0 ? "better" : "can't tell", ...(guard && { guard }) };
   });
-  // When most of several beat the one they're compared with, that one is the dud and the rest are ordinary.
-  const others = groups.length - 1;
-  if (others < 2 || read.filter((r) => r.verdict === "better").length <= others / 2) return read;
-  return read.map((r) => (r.name === first ? { ...r, verdict: "worse" } : r.verdict === "better" ? { ...r, verdict: "can't tell" } : r));
+  // When most of them beat the one they're compared with, that one is the dud.
+  if (read.filter((r) => r.verdict === "better").length <= (groups.length - 1) / 2) return read;
+  return read.map((r) => (r.name === first ? { ...r, verdict: "worse" } : r));
 }

@@ -73,6 +73,10 @@ it("forgets a day five weeks after it went, and never one that hasn't", async ()
   day("2027-01-03T01:17:00");
   await sendShared(db, to);
   expect((await waiting()).map((row) => row.day)).toEqual(["2027-01-02", "2027-01-02"]);
+  // Nothing new has to be waiting for an old one to go.
+  day("2027-03-01T01:17:00");
+  expect(await sendShared(db, to)).toBe(0);
+  expect(await waiting()).toEqual([]);
 });
 
 it("sends nothing without a key", async () => {

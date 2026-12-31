@@ -48,17 +48,17 @@ describe("reading an experiment", () => {
   });
 
   it("calls the one they're compared with the dud when the rest beat it", () => {
-    expect(verdicts({ plain: [40], silly: [110], sillier: [112] })).toEqual({ plain: "worse", silly: "can't tell", sillier: "can't tell" });
+    expect(verdicts({ plain: [40], silly: [110], sillier: [112] })).toEqual({ plain: "worse", silly: "better", sillier: "better" });
   });
 
   it("reads kinds too, which have more goes each", () => {
     const { kinds } = read(nudge, counts({ plain: [80], silly: [115], sillier: [117] }), after);
-    expect(kinds).toEqual([{ name: "plain", shown: 400, decided: 80, verdict: "can't tell" }, { name: "silly", shown: 800, decided: 232, verdict: "better" }]);
+    expect(kinds).toEqual([{ name: "plain", shown: 400, decided: 80, verdict: "worse" }, { name: "silly", shown: 800, decided: 232, verdict: "better" }]);
   });
 
   it("lets one of two win", () => {
     const two = { ...nudge, versions: nudge.versions.slice(0, 2) };
-    expect(read(two, counts({ plain: [40], silly: [90] }), after)).toMatchObject({ kinds: [], versions: [{ verdict: "can't tell" }, { verdict: "better" }] });
+    expect(read(two, counts({ plain: [40], silly: [90] }), after)).toMatchObject({ kinds: [], versions: [{ verdict: "worse" }, { verdict: "better" }] });
   });
 
   it("isn't fooled by something too rare to judge, and says when a count can't be right", () => {
