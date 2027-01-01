@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { isRobot, sendEvent, timed, type RequestNumbers } from "../events.ts";
+import { ApiError } from "../http.ts";
 import { shareRequest } from "../posthog.ts";
 
 const took = () => vi.fn<typeof fetch>(async () => new Response("{}"));
@@ -36,6 +37,7 @@ it("sends nothing without a key, and never throws", async () => {
 it("knows a robot or a test from a person", () => {
   const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1";
   expect(isRobot({ userAgent: phone })).toBe(false);
+  expect(isRobot({ userAgent: "Mozilla/5.0 (Linux; Android 11; CUBOT X50) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36" })).toBe(false);
   expect(isRobot({ userAgent: phone, webdriver: true })).toBe(true);
   expect(isRobot({ userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" })).toBe(true);
 });
@@ -47,8 +49,10 @@ it("says how each request went and passes its answer or error on", async () => {
   expect((await timed("GET /a", () => slow(404), report)).status).toBe(404);
   await timed("GET /b", async () => new Response("x", { status: 503 }), report);
   await expect(timed("GET /c", async () => { throw new Error("broke"); }, report)).rejects.toThrow("broke");
+  await expect(timed("GET /d", async () => { throw new ApiError(401, "wrong_code", "No."); }, report)).rejects.toThrow("No.");
   expect(seen).toEqual([
     { route: "GET /a", status: 404, failed: false, ms: 1200 }, { route: "GET /b", status: 503, failed: true, ms: 0 }, { route: "GET /c", status: 500, failed: true, ms: 0 },
+    { route: "GET /d", status: 401, failed: false, ms: 0 },
   ]);
 });
 

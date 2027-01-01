@@ -104,7 +104,11 @@ private final class Kept: @unchecked Sendable {
     init(defaults: UserDefaults, name: String) { (self.defaults, self.name) = (defaults, name) }
 
     func add(_ event: KeptEvent) {
-        lock.withLock { defaults.set(try? JSONEncoder().encode(Array((read() + [event]).suffix(20))), forKey: name) }
+        lock.withLock {
+            // A number that isn't one, such as 0/0, can't be written down. Without this it would take the others with it.
+            guard let data = try? JSONEncoder().encode(Array((read() + [event]).suffix(20))) else { return }
+            defaults.set(data, forKey: name)
+        }
     }
 
     func takeAll() -> [KeptEvent] {

@@ -69,6 +69,14 @@ struct PostHogSenderTests {
         #expect(try Date(said, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)) <= before)
     }
 
+    @Test("a number that can't be written down loses only its own event")
+    func notANumber() {
+        sender().keep("left")
+        sender().keep("broken", ["ratio": .double(.nan)])
+        sender().sendKept()
+        #expect(sent.bodies.map { $0["event"] as? String } == ["left"])
+    }
+
     @Test("turning reporting off forgets what was kept")
     func forgets() {
         sender().keep("left")

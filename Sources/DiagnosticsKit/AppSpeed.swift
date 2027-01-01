@@ -12,6 +12,8 @@ public struct AppSpeed: Equatable, Sendable {
         public init(from: Double, to: Double, count: Int) { (self.from, self.to, self.count) = (from, to, count) }
     }
 
+    /// The app's version that day, which may not be the one running now.
+    public let version: String
     /// Times opened from nothing until the first frame.
     public let opens: Int
     /// What half the opens were faster than, and the slowest one. Nil when it wasn't opened.
@@ -22,10 +24,11 @@ public struct AppSpeed: Equatable, Sendable {
     public let freezeLongest: Int?
 
     /// Nil when neither happened. `freezes` counts only what lasted a quarter of a second or more, as a person notices.
-    public init?(opens: [Bar], freezes: [Bar]) {
+    public init?(version: String, opens: [Bar], freezes: [Bar]) {
         let opens = opens.filter { $0.count > 0 }.sorted { $0.to < $1.to }
-        let freezes = freezes.filter { $0.count > 0 && $0.to >= 250 }
+        let freezes = freezes.filter { $0.count > 0 && $0.from >= 250 }
         guard !opens.isEmpty || !freezes.isEmpty else { return nil }
+        self.version = version
         self.opens = opens.reduce(0) { $0 + $1.count }
         self.freezes = freezes.reduce(0) { $0 + $1.count }
         openMedian = Self.middle(of: opens)

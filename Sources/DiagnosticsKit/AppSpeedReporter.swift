@@ -6,7 +6,9 @@ import MetricKit
 /// app decides where they go.
 ///
 /// ```swift
-/// let speed = AppSpeedReporter { posthog.send("example_speed", $0.numbers.mapValues { .int($0) }) }
+/// let speed = AppSpeedReporter { day in
+///     posthog.send("example_speed", day.numbers.mapValues { .int($0) }.merging(["app_version": .string(day.version)]) { $1 })
+/// }
 /// speed.start()
 /// ```
 ///
@@ -25,6 +27,7 @@ public final class AppSpeedReporter: NSObject, MXMetricManagerSubscriber, Sendab
             // A day that spans an update mixes two versions, and would be put down to the newer one.
             guard !payload.includesMultipleApplicationVersions else { continue }
             if let speed = AppSpeed(
+                version: payload.latestApplicationVersion,
                 opens: Self.bars(payload.applicationLaunchMetrics?.histogrammedTimeToFirstDraw),
                 freezes: Self.bars(payload.applicationResponsivenessMetrics?.histogrammedApplicationHangTime)
             ) { report(speed) }
