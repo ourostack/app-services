@@ -1,6 +1,6 @@
 # app-services
 
-Sign-up that proves who somebody is, limits, App Attest, crash reports, daily totals and experiments, for our apps and their Cloudflare Workers.
+Sign-up that proves who somebody is, limits, App Attest, crash reports, events, daily totals and experiments, for our apps and their Cloudflare Workers.
 
 An app that uses it makes no account until Apple, Google, an emailed code or a texted code has proved who's asking. Nobody signing up sees a captcha or an extra screen. It does what [our sign-up standard](https://github.com/ourostack/.github/blob/main/agents/sign-up-protections.md) asks for.
 
@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.5.0/app-services-0.5.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.6.0/app-services-0.6.0.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -98,9 +98,28 @@ Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`
 
 Run `sendShared(db, { app: "example", key })` every hour, in your Worker's `scheduled`. Once a UTC day has been over for an hour, it sends that day's totals as `example_count` events with a `name` and a `count`. A day PostHog didn't take goes again with the next run, under the same IDs, so nothing counts twice.
 
-PostHog hears from your server and never from a phone, so it gets no address, no time of day and no ID. Take only names from a list of your own, since a name is sent as it is. A total of one is still one person. This suits an app about something private. An app that has to follow one person from step to step needs its own events.
+PostHog hears from your server and never from a phone, so it gets no address, no time of day and no ID. Take only names from a list of your own, since a name is sent as it is. A total of one is still one person. This suits an app about something private. Any other app can send its own events, as below.
 
 `key` is the project key our other apps ship with, and nothing is sent without it. **If your privacy page promises to tell people before a new company gets anything, tell them first,** and call `share` only for a phone that says it has.
+
+## Your own events
+
+An app that isn't about something private can send each event to PostHog as it happens:
+
+- **From an iPhone or a Mac:** `PostHogSender` in `PostHogKit`.
+- **From a Worker or a web page:** `sendEvent` from `app-services/events`, which brings none of the sign-up code along. On a page, send nothing when `isRobot(navigator)` is true. A site that already uses PostHog's own library keeps it.
+
+Both hide the sender's address and place, make no profile of a person, and send nothing without a key. A lost event never breaks the app.
+
+To see how fast an app is and how often it fails, report these two:
+
+- **Opening and freezing, on an iPhone:** `AppSpeedReporter` in `DiagnosticsKit`, which hands you Apple's own measurements about once a day.
+- **A Worker's requests:** wrap each in `timed`, with the route's pattern, never its address. An app about something private counts them with `shareRequest`, so only the day's totals leave.
+
+```ts
+timed("GET /v1/people/:id", () => handler(c), (numbers) => exec.waitUntil(sendEvent({ key }, { event: "example_request", who: "example-server", properties: numbers })));
+timed("GET /v1/people/:id", () => handler(c), (numbers) => exec.waitUntil(shareRequest(db, numbers)));
+```
 
 ## Experiments
 
@@ -124,7 +143,7 @@ This is for things that change every time, like a line of text. A new screen tha
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.5.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.6.0")
 ```
 
 | Library | What it does |
@@ -132,7 +151,8 @@ This is for things that change every time, like a line of text. A new screen tha
 | `AccountKit` | Sign in with Apple's nonce, one field for a phone number or an email, emailed links, and the Keychain |
 | `AccountRules` | How that field and a code are read, on their own and without Foundation, for a browser or an Android phone. `AccountKit` brings it along |
 | `AppProofKit` | App Attest. `AppProof.proof(method:path:body:)` gives the `X-App-Proof` header, and never holds a request up for more than 1.5 seconds |
-| `DiagnosticsKit` | Crash and hang reports from MetricKit |
+| `DiagnosticsKit` | Crash and hang reports from MetricKit, and how fast the app opens |
 | `ExperimentKit` | Reads an experiment's file and deals its versions like a shuffled pack |
+| `PostHogKit` | Sends the app's own events to PostHog |
 
 It needs iOS 18 or macOS 15.
