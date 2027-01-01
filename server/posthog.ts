@@ -1,3 +1,5 @@
+import { HIDDEN, POSTHOG_HOST } from "./events.ts";
+import type { RequestNumbers } from "./events.ts";
 import { nowIso } from "./http.ts";
 
 /** Where daily totals go once the day is over. `key` is PostHog's project key, which is public. */
@@ -13,6 +15,16 @@ export const share = (db: D1Database, name: string, many = 1): Promise<unknown> 
     .prepare("INSERT INTO shared_counts (day, name, count) VALUES (?1, ?2, ?3) ON CONFLICT(day, name) DO UPDATE SET count = count + ?3, sent = 0")
     .bind(nowIso().slice(0, 10), name, many)
     .run();
+
+/** What `shareRequest` counts, for an app that shares only names from a list. */
+export const REQUEST_NAMES = ["server.requests", "server.failed", "server.slow"] as const;
+
+/** How long a request may take before `shareRequest` calls it slow, in milliseconds. */
+const SLOW = 1000;
+
+/** Adds one request to the day's totals, for an app that sends PostHog only those: how many, how many failed, how many were slow. */
+export const shareRequest = (db: D1Database, { failed, ms }: RequestNumbers): Promise<unknown> =>
+  Promise.all([share(db, "server.requests"), failed && share(db, "server.failed"), ms >= SLOW && share(db, "server.slow")]);
 
 /** The same day and name always give the same ID, so PostHog keeps one when a send is tried again. */
 async function sameId(text: string): Promise<string> {
@@ -31,7 +43,7 @@ const KEEP_DAYS = 35;
  * changed after it went goes again and takes the old one's place. Each total is an event called `<app>_count`, with its `name`
  * and `count`. To send days again, set `sent` back to 0.
  */
-export async function sendShared(db: D1Database, { app, key, host = "https://us.i.posthog.com" }: PostHog): Promise<number> {
+export async function sendShared(db: D1Database, { app, key, host = POSTHOG_HOST }: PostHog): Promise<number> {
   if (!key) return 0;
   await db.prepare("DELETE FROM shared_counts WHERE sent = 1 AND day < ?1").bind(new Date(Date.now() - KEEP_DAYS * 86_400_000).toISOString().slice(0, 10)).run();
   // An hour after midnight, so nothing from the day before is still being written.
@@ -47,7 +59,7 @@ export async function sendShared(db: D1Database, { app, key, host = "https://us.
       uuid: await sameId(`${app} ${day} ${name}`),
       timestamp: `${day}T12:00:00Z`,
       distinct_id: `${app}-app`,
-      properties: { name, count, $process_person_profile: false, $geoip_disable: true, $ip: "0.0.0.0" },
+      properties: { name, count, $process_person_profile: false, ...HIDDEN },
     })),
   );
   const answer = await fetch(`${host}/batch/`, {

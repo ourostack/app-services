@@ -3,6 +3,7 @@ export * from "./attest.ts";
 export * from "./contact.ts";
 export * from "./counts.ts";
 export * from "./deck.ts";
+export * from "./events.ts";
 export * from "./experiment.ts";
 export * from "./google.ts";
 export * from "./http.ts";

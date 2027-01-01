@@ -1,12 +1,13 @@
 {
   "name": "app-services",
-  "version": "0.5.0",
-  "description": "Sign-up that proves who somebody is, limits, App Attest, crash reports, daily totals and experiments, for our apps and their Cloudflare Workers.",
+  "version": "0.6.0",
+  "description": "Sign-up that proves who somebody is, limits, App Attest, crash reports, events, daily totals and experiments, for our apps and their Cloudflare Workers.",
   "license": "MIT",
   "repository": "github:ourostack/app-services",
   "type": "module",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./events": { "types": "./dist/events.d.ts", "default": "./dist/events.js" },
     "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" }
   },
   "files": ["dist"],
