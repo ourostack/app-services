@@ -115,6 +115,14 @@ describe("a request's proof", () => {
     expect(await counts()).toEqual({ proof_account_missing: 1, proof_account_unsupported: 1, proof_account_unavailable: 1, proof_account_failed: 1, proof_account_late: 1 });
   });
 
+  it("says why there's none, and never in the app's own words", async () => {
+    for (const proof of ["failed attest_invalid_key", "late attest", "unavailable keep_unreachable", "failed sam@example.com"]) expect((await signUp(proof)).status).toBe(201);
+    expect(await counts()).toEqual({
+      proof_account_failed: 2, proof_account_late: 1, proof_account_unavailable: 1,
+      proof_why_failed_attest_invalid_key: 1, proof_why_late_attest: 1, proof_why_unavailable_keep_unreachable: 1, proof_why_failed_other: 1,
+    });
+  });
+
   it("stops nobody when checking breaks", async () => {
     const proof = await (await phone()).sign("/v1/accounts", sam, await challenge());
     expect((await signUp(proof, sam, {})).status).toBe(201);
