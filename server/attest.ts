@@ -43,6 +43,20 @@ export const PROOF_HEADER = "x-app-proof";
 /** Why the app says it has no proof: a device that can't make one, Apple or us not answering, Apple or us saying no, or taking too long. */
 const NO_PROOF = ["unsupported", "unavailable", "failed", "late"] as const;
 
+/** Where the app got to, and what stopped it. It may say so after the word, such as `failed attest_invalid_key` or `late attest`. */
+const STEPS = ["challenge", "make", "attest", "keep", "sign"];
+const CAUSES = ["unknown_system_failure", "feature_unsupported", "invalid_input", "invalid_key", "server_unavailable", "unreachable", "refused", "other"];
+const REASONS = new Set(STEPS.flatMap((step) => [step, ...CAUSES.map((cause) => `${step}_${cause}`)]));
+
+function withoutProof(header: string | null): { said: (typeof NO_PROOF)[number]; why?: string } | undefined {
+  const [word, ...rest] = (header ?? "").split(" ");
+  const said = NO_PROOF.find((one) => one === word);
+  if (!said || !rest.length) return said && { said };
+  const why = rest.join(" ");
+  // A newer app may know a reason we don't. Never count its own words: a script can send any.
+  return { said, why: REASONS.has(why) ? why : "other" };
+}
+
 /**
  * `unknown` is a key we don't have, so the app should make another. `missing` is no header: an older build, or a script.
  * `error` is a fault of ours.
@@ -115,8 +129,8 @@ export async function signedText(challenge: string, method: string, path: string
 export async function checkProof(app: RealApp, request: Request): Promise<Proven> {
   const header = request.headers.get(PROOF_HEADER);
   if (!header) return "missing";
-  const said = NO_PROOF.find((why) => why === header);
-  if (said) return said;
+  const without = withoutProof(header);
+  if (without) return without.said;
   let sent: { key: string; challenge: string; assertion: Uint8Array };
   try {
     const { key, challenge, assertion } = JSON.parse(atob(header));
@@ -149,7 +163,8 @@ export async function checkProof(app: RealApp, request: Request): Promise<Proven
 
 /**
  * Counts how many requests came from our real app, as `proof_<what>_<answer>`. It refuses nobody. An app starts refusing
- * only once its counts show real people pass. Only what worked is counted, so a script's failed tries don't drown them out.
+ * only once its counts show real people pass. When the app says why it has no proof, that's counted too, as
+ * `proof_why_<answer>_<reason>` for all routes together. Only what worked is counted, so a script's failed tries don't drown them out.
  */
 export const proven =
   <C extends { request: Request }>(what: string, appOf: (c: C) => RealApp, handler: (c: C) => Promise<Response>) =>
@@ -157,7 +172,11 @@ export const proven =
     const app = appOf(c);
     const answer = await checkProof(app, c.request);
     const response = await handler(c);
-    if (response.ok) later(app.exec, addOne(app.db, `proof_${what}_${answer}`));
+    if (response.ok) {
+      later(app.exec, addOne(app.db, `proof_${what}_${answer}`));
+      const without = withoutProof(c.request.headers.get(PROOF_HEADER));
+      if (without?.why) later(app.exec, addOne(app.db, `proof_why_${without.said}_${without.why}`));
+    }
     if (answer === "unknown") response.headers.set(PROOF_HEADER, "unknown");
     return response;
   };

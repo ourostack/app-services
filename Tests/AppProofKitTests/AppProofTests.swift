@@ -15,6 +15,8 @@ private final class FakePhone: AppAttester {
         /// Keys that aren't on this phone.
         var gone: Set<String> = []
         var wait = Duration.zero
+        var signError: DCError.Code?
+        var signWait = Duration.zero
     }
 
     let isSupported: Bool
@@ -39,7 +41,10 @@ private final class FakePhone: AppAttester {
     }
 
     func sign(_ key: String, hash: Data) async throws -> Data {
-        try state.withLock {
+        let wait = now.signWait
+        await Task.detached { try? await Task.sleep(for: wait) }.value
+        return try state.withLock {
+            if let code = $0.signError { throw DCError(code) }
             if $0.gone.contains(key) { throw DCError(.invalidKey) }
             $0.signed.append((key, hash))
             return Data("signed".utf8)
@@ -132,7 +137,7 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
     @Test func whenAppleIsDownItTriesTheSameKeyLater() async throws {
         let app = app()
         phone.state.withLock { $0.attestError = .serverUnavailable }
-        #expect(await ask(app) == "unavailable")
+        #expect(await ask(app) == "unavailable attest_server_unavailable")
         phone.state.withLock { $0.attestError = nil }
         #expect(try sent(await ask(app)).key == "key1")
     }
@@ -140,7 +145,7 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
     @Test func whenOurServerIsDownItTriesAgainNextTime() async throws {
         let app = app()
         FakeServer.state.withLock { $0.down = true }
-        #expect(await ask(app) == "unavailable")
+        #expect(await ask(app) == "unavailable challenge_unreachable")
         FakeServer.state.withLock { $0.down = false }
         #expect(try sent(await ask(app)).key == "key1")
     }
@@ -149,16 +154,16 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
         phone.state.withLock { $0.wait = .seconds(60) }
         let app = app(patience: .milliseconds(50))
         let began = ContinuousClock.now
-        #expect(await ask(app) == "late")
+        #expect(await ask(app) == "late attest")
         #expect(ContinuousClock.now - began < .seconds(30))
     }
 
     @Test func onlyTheFirstWaitsForASlowPhone() async throws {
         phone.state.withLock { $0.wait = .seconds(12) }
         let app = app(patience: .seconds(4))
-        #expect(await ask(app) == "late")
+        #expect(await ask(app) == "late attest")
         let began = ContinuousClock.now
-        for _ in 0..<5 { #expect(await ask(app) == "late") }
+        for _ in 0..<5 { #expect(await ask(app) == "late attest") }
         #expect(ContinuousClock.now - began < .seconds(4))
         // Once it's there, it's used.
         await app.prepare()
@@ -169,11 +174,33 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
     @Test func aRefusedKeyIsntTriedAgainUntilTheNextLaunch() async throws {
         FakeServer.state.withLock { $0.keyStatus = 400 }
         let app = app()
-        #expect(await ask(app) == "failed")
-        #expect(await ask(app) == "failed")
+        #expect(await ask(app) == "failed keep_refused")
+        #expect(await ask(app) == "failed keep_refused")
         #expect(FakeServer.now.keys == 1)
         FakeServer.state.withLock { $0.keyStatus = 201 }
         #expect(try sent(await ask(self.app())).key == "key2")
+    }
+
+    @Test(arguments: [
+        (DCError.Code.unknownSystemFailure, "unknown_system_failure"), (.featureUnsupported, "feature_unsupported"), (.invalidInput, "invalid_input"), (.invalidKey, "invalid_key"),
+    ])
+    func itSaysWhatAppleSaidAndKeepsSayingIt(code: DCError.Code, reason: String) async throws {
+        phone.state.withLock { $0.attestError = code }
+        let app = app()
+        await app.prepare()
+        #expect(await ask(app) == "failed attest_\(reason)")
+        #expect(await ask(app) == "failed attest_\(reason)")
+    }
+
+    @Test func itSaysWhenSigningIsWhatFailedOrWasSlow() async throws {
+        let app = app(patience: .milliseconds(500))
+        await app.prepare()
+        phone.state.withLock { $0.signError = .invalidInput }
+        #expect(await ask(app) == "failed sign_invalid_input")
+        await app.prepare()
+        phone.state.withLock { $0.signError = nil; $0.signWait = .seconds(60) }
+        #expect(await ask(app) == "late sign")
+        #expect(await ask(app) == "late sign")
     }
 
     @Test func itMakesAnotherKeyWhenThisOneIsGone() async throws {
@@ -194,7 +221,7 @@ private final class FakeServer: URLProtocol, @unchecked Sendable {
 
     @Test func aHalfMadeKeyFromAnotherPhoneIsReplaced() async throws {
         phone.state.withLock { $0.attestError = .serverUnavailable }
-        #expect(await ask(app()) == "unavailable")
+        #expect(await ask(app()) == "unavailable attest_server_unavailable")
         phone.state.withLock { $0.attestError = nil; $0.gone = ["key1"] }
         #expect(try sent(await ask(app())).key == "key2")
     }

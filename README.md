@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.6.0/app-services-0.6.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.7.0/app-services-0.7.0.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -89,6 +89,8 @@ If people sign in on your website too, set `browser: true` and that site's `link
 ## App Attest
 
 Set `appId`, wrap the routes that matter in `proven("account", signIn, handler)`, and add routes for `postChallenge` and `postKey`. The phone calls `/v1/app/challenge` and `/v1/app/keys` unless you give `AppProof` other `paths`. Keys and challenges go in the template's tables, or wherever a `KeyStore` of yours puts them, which then deletes old ones itself. It counts `proof_account_ok`, `proof_account_missing` and so on in `event_counts`, and refuses nobody: refuse only once your counts show real people pass. A phone that can't run App Attest, or Apple being down, never stops anyone.
+
+When a phone has no proof, `AppProofKit` also says how far it got and what stopped it. That's counted as `proof_why_failed_attest_invalid_key`, `proof_why_late_attest` and so on, for all routes together, and says nothing about the phone or the person. **Deploy a server on 0.7.0 or later before you ship an app that has it:** an older one counts those requests as fakes, though it still lets them through.
 
 `testPhone` from `app-services/testing` signs requests in your tests the way a real phone does.
 
@@ -143,7 +145,7 @@ This is for things that change every time, like a line of text. A new screen tha
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.6.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.7.0")
 ```
 
 | Library | What it does |
