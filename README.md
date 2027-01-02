@@ -102,7 +102,7 @@ Run `sendShared(db, { app: "example", key })` every hour, in your Worker's `sche
 
 PostHog hears from your server and never from a phone, so it gets no address, no time of day and no ID. Take only names from a list of your own, since a name is sent as it is. A total of one is still one person. This suits an app about something private. Any other app can send its own events, as below.
 
-`key` is the project key our other apps ship with, and nothing is sent without it. **If your privacy page promises to tell people before a new company gets anything, tell them first,** and call `share` only for a phone that says it has.
+`key` is the project key our other apps ship with, and nothing is sent without it. Counting is [on by default](https://github.com/ourostack/.github/blob/main/agents/privacy-and-terms.md#counting-how-an-app-gets-used-is-on-by-default): your privacy page says so before the first total goes, and the app needs no card, question or switch. If your privacy page already promises more, keep that promise.
 
 ## Your own events
 
