@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import DiagnosticsKit
 
@@ -17,5 +18,13 @@ struct AppSpeedTests {
     func quiet() {
         #expect(AppSpeed(version: "1.2", opens: [.init(from: 200, to: 210, count: 1)], freezes: [])?.numbers == ["opens": 1, "open_ms_median": 205, "open_ms_slowest": 210, "freezes": 0])
         #expect(AppSpeed(version: "1.2", opens: [.init(from: 200, to: 210, count: 0)], freezes: [.init(from: 10, to: 90, count: 4)]) == nil)
+    }
+
+    @Test("it says when its day began, which the numbers leave out")
+    func began() {
+        let day = Date(timeIntervalSince1970: 1_700_000_000)
+        let speed = AppSpeed(version: "1.2", began: day, opens: [.init(from: 200, to: 210, count: 1)], freezes: [])
+        #expect(speed?.began == day)
+        #expect(speed?.numbers.count == 4)
     }
 }
