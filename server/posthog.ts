@@ -6,9 +6,9 @@ import { nowIso } from "./http.ts";
 export type PostHog = { app: string; key?: string; host?: string };
 
 /**
- * Adds one to a total PostHog will be told about, once the day is over. Call it only for somebody who knows PostHog gets
- * totals, and only with a name from a list of your own, never something a person typed. PostHog never hears from a phone, so
- * it gets no address, no time of day and no ID. A total of one is still one person.
+ * Adds one to a total PostHog will be told about, once the day is over. Your privacy page says so first. Call it only with a
+ * name from a list of your own, never something a person typed. PostHog never hears from a phone, so it gets no address, no
+ * time of day and no ID. A total of one is still one person.
  */
 export const share = (db: D1Database, name: string, many = 1): Promise<unknown> =>
   db
