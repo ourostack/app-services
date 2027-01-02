@@ -27,7 +27,7 @@ public final class AppSpeedReporter: NSObject, MXMetricManagerSubscriber, Sendab
             // A day that spans an update mixes two versions, and would be put down to the newer one.
             guard !payload.includesMultipleApplicationVersions else { continue }
             if let speed = AppSpeed(
-                version: payload.latestApplicationVersion,
+                version: payload.latestApplicationVersion, began: payload.timeStampBegin,
                 opens: Self.bars(payload.applicationLaunchMetrics?.histogrammedTimeToFirstDraw),
                 freezes: Self.bars(payload.applicationResponsivenessMetrics?.histogrammedApplicationHangTime)
             ) { report(speed) }

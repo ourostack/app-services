@@ -42,7 +42,7 @@ To put it live:
 ## Add it to a Worker you have
 
 ```sh
-npm install https://github.com/ourostack/app-services/releases/download/v0.7.0/app-services-0.7.0.tgz
+npm install https://github.com/ourostack/app-services/releases/download/v0.7.1/app-services-0.7.1.tgz
 ```
 
 Copy the tables under "The rest" in [the template's migration](template/migrations/0001_sign_up.sql), and turn on the `nodejs_compat` flag. If your accounts table isn't `accounts` with an `id`, change what `identities` refers to.
@@ -145,7 +145,7 @@ This is for things that change every time, like a line of text. A new screen tha
 ## The iPhone half
 
 ```swift
-.package(url: "https://github.com/ourostack/app-services", from: "0.7.0")
+.package(url: "https://github.com/ourostack/app-services", from: "0.7.1")
 ```
 
 | Library | What it does |
